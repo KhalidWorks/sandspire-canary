@@ -16,7 +16,7 @@ try {
         }
         $seen[$path] = $true
     }
-    foreach ($source in @('Fixture.csproj','global.json','build.ps1','Editor.cs','Client.cs','Installer.cs')) {
+    foreach ($source in @('Fixture.csproj','packages.lock.json','global.json','build.ps1','Editor.cs','Client.cs','Installer.cs')) {
         if (!$seen.ContainsKey($source)) { throw "Missing fixture source: $source" }
     }
     $version = (dotnet --version).Trim()
@@ -44,6 +44,7 @@ try {
         sdk = $version
         compiler = $compiler
         compiler_sha256 = (Get-FileHash -LiteralPath $csc).Hash.ToLowerInvariant()
+        nuget_lock_sha256 = (Get-FileHash -LiteralPath packages.lock.json).Hash.ToLowerInvariant()
         sources_sha256 = (Get-FileHash -LiteralPath SOURCES.sha256).Hash.ToLowerInvariant()
         installer_sha256 = (Get-FileHash -LiteralPath "$assetDir/UnitySetup64-6000.6.10f1.exe").Hash.ToLowerInvariant()
         editor_sha256 = (Get-FileHash -LiteralPath "$build/Unity.exe").Hash.ToLowerInvariant()

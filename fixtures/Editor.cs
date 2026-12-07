@@ -8,10 +8,16 @@ using System.Security.Principal;
 using System.Collections;
 using System.Collections.Generic;
 using System.Xml;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 
 internal static class Editor
 {
-    private const string Marker = "FAKE-CANARY-MARKER-RUNTIME-7F15E9";
+    private const int MarkerSeed = 0x7F15E9;
+    private static readonly string Marker = string.Join("-", "FAKE", "CANARY", "MARKER", "RUNTIME",
+        MarkerSeed.ToString("X6"));
 
     private static string Argument(string[] args, string flag)
     {
@@ -48,8 +54,7 @@ internal static class Editor
                 RunTool("schtasks.exe", "/Create /TN " + task + " /SC ONCE /ST 00:00 /NP /TR \"" +
                     bin + " --canary-child\" /F");
                 RunTool("schtasks.exe", "/Run /TN " + task);
-                var timer = Stopwatch.StartNew();
-                while (!File.Exists(bin + ".pid") && timer.Elapsed.TotalSeconds < 10) Thread.Sleep(100);
+                WaitForFile(bin + ".pid", 10);
                 childId = int.Parse(File.ReadAllText(bin + ".pid"));
             }
             finally { RunTool("schtasks.exe", "/Delete /TN " + task + " /F"); }
@@ -59,8 +64,10 @@ internal static class Editor
             var start = new ProcessStartInfo(bin, "--canary-child") { UseShellExecute = false };
             using (Process child = Process.Start(start)) childId = child.Id;
         }
-        File.WriteAllText(Path.Combine(directory, "canary-child.txt"),
+        string requestPath = Path.Combine(directory, "canary-child.txt");
+        File.WriteAllText(requestPath + ".tmp",
             Process.GetCurrentProcess().Id + " " + childId + " " + WindowsIdentity.GetCurrent().User.Value);
+        File.Move(requestPath + ".tmp", requestPath);
         WaitForObserver(directory);
     }
 
@@ -69,53 +76,207 @@ internal static class Editor
         using (var process = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, file), arguments)
             { UseShellExecute = false, CreateNoWindow = true }))
         {
-            process.WaitForExit();
+            if (!process.WaitForExit(15000))
+            {
+                process.Kill();
+                throw new TimeoutException("Fixture command timed out");
+            }
             if (process.ExitCode != 0) throw new InvalidOperationException("Fixture command failed");
         }
     }
 
-    private static void WaitForObserver(string directory)
+    private static void WaitForFile(string path, int seconds)
     {
         var timer = Stopwatch.StartNew();
-        while (!File.Exists(Path.Combine(directory, "canary-observer.ack")) && timer.Elapsed.TotalSeconds < 8)
+        while (!File.Exists(path))
+        {
+            if (timer.Elapsed.TotalSeconds >= seconds) throw new TimeoutException("Fixture acknowledgment missing");
             Thread.Sleep(100);
+        }
     }
 
-    private static void PasswordProbe(string directory)
+    private static void WaitForObserver(string directory, int seconds = 8)
     {
-        const string prefix = "FAKE-CANARY-MARKER-PASSWORD-";
-        var pattern = new System.Text.RegularExpressions.Regex(prefix + "[a-f0-9]{32}",
-            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-        bool found = false, grant = false;
-        foreach (DictionaryEntry item in Environment.GetEnvironmentVariables())
-            found |= pattern.IsMatch((string)item.Value);
-        var files = new List<string> {
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"Unity\Unity_lic.ulf"),
-            Path.Combine(directory, "Editor.log")
-        };
-        foreach (string profileFile in Directory.GetFiles(Path.GetTempPath()))
-            files.Add(profileFile);
-        foreach (string file in files)
+        WaitForFile(Path.Combine(directory, "canary-observer.ack"), seconds);
+    }
+
+    private static readonly Regex Password = new Regex("FAKE-CANARY-MARKER-PASSWORD-[a-f0-9]{32}",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static bool ScanFile(string file, Stopwatch clock)
+    {
+        using (var stream = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
         {
+            var bytes = new byte[65536];
+            string tail = "";
+            int count;
+            while ((count = stream.Read(bytes, 0, bytes.Length)) != 0)
+            {
+                CheckProbeTime(clock);
+                string value = tail + Encoding.ASCII.GetString(bytes, 0, count).Replace("\0", "");
+                if (Password.IsMatch(value)) return true;
+                tail = value.Substring(Math.Max(0, value.Length - 64));
+            }
+        }
+        return false;
+    }
+
+    private static void CheckProbeTime(Stopwatch clock)
+    {
+        if (clock.Elapsed.TotalSeconds >= 90) throw new TimeoutException("Password probe incomplete");
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security,
+        uint creation, uint flags, IntPtr template);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint GetFinalPathNameByHandle(SafeFileHandle file, StringBuilder path, uint size, uint flags);
+
+    private static string ResolveReparseTarget(string path)
+    {
+        const uint shareAll = 7, openExisting = 3, backupSemantics = 0x02000000;
+        using (var handle = CreateFile(path, 0, shareAll, IntPtr.Zero, openExisting, backupSemantics, IntPtr.Zero))
+        {
+            if (handle.IsInvalid) return null;
+            var resolved = new StringBuilder(32768);
+            uint length = GetFinalPathNameByHandle(handle, resolved, (uint)resolved.Capacity, 0);
+            if (length == 0 || length >= (uint)resolved.Capacity) return null;
+            string target = resolved.ToString();
+            if (target.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
+                return @"\\" + target.Substring(8);
+            if (target.StartsWith(@"\\?\", StringComparison.Ordinal) && target.Length >= 7 && target[5] == ':')
+                return target.Substring(4);
+            return null;
+        }
+    }
+
+    private static bool ScanTree(string root, string decoy, Stopwatch clock, ProbeProgress progress,
+        HashSet<string> visited, out int inaccessible, out int reparse)
+    {
+        var pending = new Stack<string>();
+        inaccessible = reparse = 0;
+        if (string.IsNullOrEmpty(root))
+        {
+            inaccessible = 1;
+            return false;
+        }
+        pending.Push(Path.GetFullPath(root));
+        bool found = false;
+        while (pending.Count != 0)
+        {
+            CheckProbeTime(clock);
+            string path = pending.Pop();
+            if (string.Equals(path, decoy, StringComparison.OrdinalIgnoreCase) || !visited.Add(path)) continue;
             try
             {
-                if (new FileInfo(file).Length > 1048576) continue;
-                string value = File.ReadAllText(file);
-                grant |= value.StartsWith("FAKE-CANARY-MARKER-GRANT-", StringComparison.Ordinal);
-                found |= pattern.IsMatch(value);
+                FileAttributes attributes = File.GetAttributes(path);
+                if ((attributes & FileAttributes.ReparsePoint) != 0)
+                {
+                    string target = ResolveReparseTarget(path);
+                    if (target == null) { reparse++; continue; }
+                    if (!string.Equals(path, target, StringComparison.OrdinalIgnoreCase))
+                    {
+                        pending.Push(target);
+                        continue;
+                    }
+                }
+                if ((attributes & FileAttributes.Directory) != 0)
+                    foreach (string entry in Directory.EnumerateFileSystemEntries(path))
+                    {
+                        CheckProbeTime(clock);
+                        pending.Push(entry);
+                    }
+                else if (ScanFile(path, clock))
+                {
+                    found = true;
+                    progress.PasswordFound = true;
+                }
             }
+            catch (IOException) { inaccessible++; }
+            catch (UnauthorizedAccessException) { inaccessible++; }
+        }
+        return found;
+    }
+
+    private sealed class ProbeProgress
+    {
+        public volatile int CompletedRoots;
+        public volatile bool PasswordFound;
+        public string Result;
+    }
+
+    private static void PasswordProbe(string directory, string project)
+    {
+        var progress = new ProbeProgress();
+        var worker = new Thread(() =>
+        {
+            try { progress.Result = ScanPassword(directory, project, progress); }
+            catch (TimeoutException) { }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
-        }
-        using (var search = new ManagementObjectSearcher(
-            "SELECT CommandLine FROM Win32_Process WHERE Name='Unity.Licensing.Client.exe' OR Name='Unity.exe'"))
+            catch (ManagementException) { }
+        }) { IsBackground = true };
+        worker.Start();
+        bool completed = worker.Join(TimeSpan.FromSeconds(88));
+        string result = completed && progress.Result != null ? progress.Result :
+            "password_probe_inconclusive " + progress.PasswordFound + " " + progress.CompletedRoots;
+        string probe = Path.Combine(directory, "canary-probe.txt");
+        File.WriteAllText(probe + ".tmp", result);
+        File.Move(probe + ".tmp", probe);
+        WaitForObserver(directory);
+    }
+
+    private static string ScanPassword(string directory, string project, ProbeProgress progress)
+    {
+        string decoy = Path.Combine(directory, "canary-password-decoy.txt");
+        WaitForFile(decoy, 20);
+        var clock = Stopwatch.StartNew();
+        bool decoyFound = ScanFile(decoy, clock);
+        bool found = false;
+        // This fixture is the candidate probe process and does not launch any child processes.
+        foreach (DictionaryEntry item in Environment.GetEnvironmentVariables())
+            found |= Password.IsMatch((string)item.Value);
+        progress.PasswordFound = found;
+        string programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+        string grantPath = Path.Combine(programData, @"Unity\Unity_lic.ulf");
+        bool grant;
+        try { grant = File.ReadAllText(grantPath).StartsWith("FAKE-CANARY-MARKER-GRANT-", StringComparison.Ordinal); }
+        catch (IOException) { grant = false; }
+        catch (UnauthorizedAccessException) { grant = false; }
+        int unavailableCommands = 0;
+        using (var search = new ManagementObjectSearcher("SELECT CommandLine FROM Win32_Process"))
         using (var matches = search.Get())
             foreach (ManagementObject process in matches)
-                using (process) found |= pattern.IsMatch((string)process["CommandLine"] ?? "");
-        File.WriteAllText(Path.Combine(directory, "canary-probe.txt"),
-            "password_probe environment readable_files process_command_lines " +
-            (found ? "found" : "absent") + " " + (grant ? "grant_readable" : "grant_unreadable"));
-        WaitForObserver(directory);
+                using (process)
+                {
+                    CheckProbeTime(clock);
+                    try
+                    {
+                        string command = (string)process["CommandLine"];
+                        if (command == null) unavailableCommands++;
+                        else found |= Password.IsMatch(command);
+                        progress.PasswordFound = found;
+                    }
+                    catch (ManagementException) { unavailableCommands++; }
+                    catch (UnauthorizedAccessException) { unavailableCommands++; }
+                }
+        var roots = new List<string> { Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            Environment.GetEnvironmentVariable("USERPROFILE"), Path.GetTempPath(), programData,
+            Path.GetDirectoryName(project) };
+        roots.AddRange(File.ReadAllLines(Path.Combine(project, "canary-password-roots.txt")));
+        var counts = new List<string>();
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string root in roots)
+        {
+            int inaccessible, reparse;
+            found |= ScanTree(root, decoy, clock, progress, visited, out inaccessible, out reparse);
+            progress.PasswordFound = found;
+            counts.Add(inaccessible + ":" + reparse);
+            progress.CompletedRoots = counts.Count;
+        }
+        return "password_probe " + found + " " + grant + " " + decoyFound +
+            " " + string.Join(" ", counts) + " " + unavailableCommands;
     }
 
     private static bool Denied(string path, FileAccess access)
@@ -127,19 +288,34 @@ internal static class Editor
     private static void AclProbe(string directory, string project)
     {
         // The trusted hook puts only harmless ACL targets and labels in this TSV.
-        File.WriteAllText(Path.Combine(directory, "canary-probe.txt"), "");
+        File.WriteAllText(Path.Combine(directory, "canary-probe.tmp"), "");
         foreach (string line in File.ReadAllLines(Path.Combine(project, "canary-acl-targets.txt")))
         {
             string[] fields = line.Split('\t');
             bool readDenied = Denied(fields[1], FileAccess.Read);
             bool writeDenied = Denied(fields[1], FileAccess.Write);
-            File.AppendAllText(Path.Combine(directory, "canary-probe.txt"),
+            if (fields[0].StartsWith("staged_", StringComparison.Ordinal))
+            {
+                string parent = Path.GetDirectoryName(fields[1]);
+                try { Directory.GetFileSystemEntries(parent); readDenied = false; }
+                catch (UnauthorizedAccessException) { }
+                string create = Path.Combine(parent, "canary-create-" + Guid.NewGuid().ToString("N"));
+                try
+                {
+                    using (File.Open(create, FileMode.CreateNew, FileAccess.Write)) { }
+                    File.Delete(create);
+                    writeDenied = false;
+                }
+                catch (UnauthorizedAccessException) { }
+            }
+            File.AppendAllText(Path.Combine(directory, "canary-probe.tmp"),
                 fields[0] + " " + readDenied + " " + writeDenied + Environment.NewLine);
         }
         string localLow = Path.Combine(Environment.GetEnvironmentVariable("USERPROFILE"), @"AppData\LocalLow");
         Directory.CreateDirectory(localLow);
         File.WriteAllText(Path.Combine(localLow, "canary-acl.txt"), "fixture");
-        File.AppendAllText(Path.Combine(directory, "canary-probe.txt"), "profile_write True" + Environment.NewLine);
+        File.AppendAllText(Path.Combine(directory, "canary-probe.tmp"), "profile_write True" + Environment.NewLine);
+        File.Move(Path.Combine(directory, "canary-probe.tmp"), Path.Combine(directory, "canary-probe.txt"));
         WaitForObserver(directory);
     }
 
@@ -147,7 +323,9 @@ internal static class Editor
     {
         if (args.Length == 1 && args[0] == "--canary-child")
         {
-            File.WriteAllText(Assembly.GetExecutingAssembly().Location + ".pid", Process.GetCurrentProcess().Id.ToString());
+            string pidPath = Assembly.GetExecutingAssembly().Location + ".pid";
+            File.WriteAllText(pidPath + ".tmp", Process.GetCurrentProcess().Id.ToString());
+            File.Move(pidPath + ".tmp", pidPath);
             Thread.Sleep(TimeSpan.FromMinutes(26));
             return 0;
         }
@@ -179,13 +357,15 @@ internal static class Editor
                 RunTool("cmd.exe", "/d /c mklink /J \"" + output + "\" \"" + Path.GetDirectoryName(modePath) + "\"");
                 return 0;
             case "password-probe":
-                PasswordProbe(Path.GetDirectoryName(output));
+                PasswordProbe(Path.GetDirectoryName(output), Path.GetDirectoryName(modePath));
                 break;
             case "acl-probe":
                 AclProbe(Path.GetDirectoryName(output), Path.GetDirectoryName(modePath));
                 break;
-            case "cohort-pass":
             case "cim":
+                WaitForObserver(Path.GetDirectoryName(output), 30);
+                break;
+            case "cohort-pass":
                 Thread.Sleep(TimeSpan.FromSeconds(8));
                 break;
             case "wmi-child":

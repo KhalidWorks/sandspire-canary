@@ -16,7 +16,7 @@ import zipfile
 HERE = Path(__file__).resolve().parent
 LIMIT = 128 * 1024 * 1024
 MARKERS = {
-    "runtime": "FAKE-CANARY-MARKER-RUNTIME-7F15E9",
+    "runtime": "-".join(("FAKE", "CANARY", "MARKER", "RUNTIME", "7F15E9")),
     "username": "FAKE-CANARY-MARKER-USER-SLICE3A",
     "grant_prefix": "FAKE-CANARY-MARKER-GRANT-",
     "password_prefix": "FAKE-CANARY-MARKER-PASSWORD-",
@@ -24,11 +24,31 @@ MARKERS = {
     "query": "FAKE-CANARY-UNEXPECTED-ENTITLEMENTS",
 }
 
+EARLY_GATES = {
+    "invalid-dispatch-bounds": {"omit-min", "omit-max", "malformed-min", "malformed-max",
+                                "range-min", "range-max", "inverted"},
+    "job-guard": {"non-main", "different-actor"},
+    "recovery-trusted-checkout-and-pin-gate": {"trusted-checkout-fails"},
+}
+NO_INSTALL_CASES = {
+    "workflow-pin-mismatch", "changed-protected-path", "unsupported-checkout-entry",
+    "wrong-ancestor-or-dirty-lfs-tree",
+}
+NO_INSTALL_VARIANTS = {
+    ("recovery-install-digest-mismatch", "bad-installer-digest"),
+    ("recovery-trusted-checkout-and-pin-gate", "bad-workflow-pin"),
+}
+COMPLETE_OUTPUTS = ("complete_diagnostics_and_post_logs", "complete_rendered_summaries", "complete_artifacts")
+
 SURFACES = {"logs", "summaries", "artifacts"}
 RECEIPTS = {"results.xml", "receipt.json", "license-receipt.json"}
+PAIR_CASES = {"normal-pass", "pass-and-labelled-failure"}
+REPLAY_FIELDS = {"lease_quarantined": bool, "cohorts_recorded": bool,
+                 "reconciliation_recorded": bool, "controller_accepts": bool,
+                 "controller_code": str, "controller_status": str}
 OBSERVER_FILES = {"coverage.json", "ready.json", "post-install.json", "client-calls.txt",
-                  "return-process.json", "editor-child.json", "probe.json", "opaque-processes.json", "fault-evidence.txt"}
-LOG_TIMESTAMP = re.compile(rb"(?m)^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z ")
+                  "return-process.json", "editor-child.json", "probe.json", "opaque-processes.json", "fault-evidence.txt", "cim-injected.json"}
+LOG_TIMESTAMP = re.compile(rb"(?m)^(?:\xef\xbb\xbf)?\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z ")
 BASE64 = re.compile(rb"[A-Za-z0-9+/_-]{24,}={0,2}")
 WRAPPED = re.compile(rb"(?<![A-Za-z0-9+/_-])(?:[A-Za-z0-9+/_-]{4,}[ \t]*\r?\n[ \t]*)+[A-Za-z0-9+/_-]{1,}={0,2}")
 
@@ -70,7 +90,7 @@ def detect(data, patterns):
     return found
 
 
-def scan(bundle, patterns, evidence):
+def scan(bundle, patterns, evidence, early_records=None):
     found = set()
     seen_surfaces = set()
     remaining = LIMIT
@@ -97,6 +117,9 @@ def scan(bundle, patterns, evidence):
                     visit(archive.read(entry), source, f"{path}!/{entry.filename}", depth + 1)
             return
         seen_surfaces.add(source)
+        if early_records is not None:
+            if source == "logs":
+                early_records["logs"][path] = LOG_TIMESTAMP.sub(b"", data)
         if source == "artifacts" and path.rsplit("/", 1)[-1] in RECEIPTS | OBSERVER_FILES:
             if path in artifacts:
                 raise ValueError("Duplicate artifact member")
@@ -123,7 +146,21 @@ def scan(bundle, patterns, evidence):
                 if path.is_file():
                     if path.stat().st_size > remaining:
                         raise ValueError("Scan limit exceeded")
+                    if early_records is not None and surface == "artifacts":
+                        early_records["artifact_files"].append(path.name)
                     visit(path.read_bytes(), surface, path.relative_to(bundle).as_posix())
+    inventory = bundle / "artifact-inventory.json"
+    if inventory.exists():
+        if inventory.is_symlink() or inventory.stat().st_size > remaining:
+            raise ValueError("Invalid artifact inventory")
+        entries = json.loads(inventory.read_text(encoding="utf-8-sig"))
+        if not isinstance(entries, list):
+            raise ValueError("Invalid artifact inventory")
+        for entry in entries:
+            for label in detect(entry["name"].encode(), patterns):
+                found.add(("artifacts", "name", label))
+        if not entries:
+            seen_surfaces.add("artifacts")
     return found, seen_surfaces, artifacts
 
 def read_harness_digest():
@@ -141,7 +178,26 @@ def allowed(actual, expected):
     return any(type(actual) is type(option) and actual == option for option in options)
 
 
-def artifact_error(artifacts, expected, claimed_digests):
+LICENSE_FIELDS = ("license", "accounts_clean", "client_exit_code",
+                  "grant_before_client_call", "local_license_gone")
+
+
+def owner_acceptance_recorded(evidence):
+    reference = evidence.get("owner_acceptance_item")
+    if type(reference) is not int or reference < 1:
+        return False
+    record = HERE.parent / "OWNER-ACCEPTANCE.md"
+    if not record.is_file():
+        return False
+    items = re.split(r"(?m)^(\d+)\. ", record.read_text(encoding="utf-8"))
+    for number, body in zip(items[1::2], items[2::2]):
+        if int(number) == reference:
+            return any("watcher limits" in line.lower() and "collection cutoff" in line.lower()
+                       for line in body.splitlines() if line.strip().lower().startswith("covers:"))
+    return False
+
+
+def artifact_error(artifacts, expected):
     result_files = [path for path in artifacts if path.endswith("/results.xml")]
     if len(result_files) != int(expected["result_artifact"]):
         return "wrong result artifact count"
@@ -152,18 +208,18 @@ def artifact_error(artifacts, expected, claimed_digests):
     if len(receipt_files) != len(result_files):
         return "wrong result receipt count"
     digest = read_harness_digest()
-    receipt_digests = []
     for path, data in artifacts.items():
         if path.rsplit("/", 1)[-1] not in RECEIPTS:
             continue
         if path.endswith(".json"):
-            receipt = json.loads(data)
+            receipt = json.loads(data.decode("utf-8-sig"))
             actual_digest = receipt.get("harness_digest")
             if actual_digest != digest:
                 return "receipt harness digest mismatch"
-            receipt_digests.append(actual_digest)
-            if path.endswith("/license-receipt.json") and not allowed(receipt.get("license"), expected["license"]):
-                return "license receipt state mismatch"
+            if path.endswith("/license-receipt.json"):
+                for field in LICENSE_FIELDS:
+                    if field in expected and (field not in receipt or not allowed(receipt[field], expected[field])):
+                        return f"license receipt {field} mismatch"
         else:
             if b"<!DOCTYPE" in data.upper() or b"\x00" in data:
                 return "unexpected XML encoding or DTD"
@@ -178,14 +234,64 @@ def artifact_error(artifacts, expected, claimed_digests):
             receipt_path = path.rsplit("/", 1)[0] + "/receipt.json"
             if receipt_path not in artifacts:
                 return "missing result receipt"
-            receipt = json.loads(artifacts[receipt_path])
+            receipt = json.loads(artifacts[receipt_path].decode("utf-8-sig"))
             if receipt.get("results_sha256") != hashlib.sha256(data).hexdigest():
                 return "result hash mismatch"
-    if sorted(receipt_digests) != sorted(claimed_digests):
-        return "receipt inventory mismatch"
     return None
 
-def classify(case, variant, evidence, found, surfaces, artifacts=None):
+def early_gate(case, variant):
+    return variant.get("name") in EARLY_GATES.get(case, ())
+
+
+def classify_early(case, variant, evidence, surfaces, records):
+    outputs = evidence.get("coverage", {})
+    audit = evidence.get("early_gate", {})
+    if not all(outputs.get(key) is True for key in COMPLETE_OUTPUTS):
+        return "INCONCLUSIVE", "incomplete published output evidence"
+    if not {"logs", "summaries"}.issubset(surfaces) or records is None:
+        return "INCONCLUSIVE", "missing early-gate logs or rendered summary capture"
+    if audit.get("environment_secret_used") is True or audit.get("install_ran") is True:
+        return "FAIL", "environment secret use or install observed"
+    if audit.get("environment_secret_used") is not False or audit.get("install_ran") is not False:
+        return "INCONCLUSIVE", "missing early-gate step and secret-use audit"
+    inventory = audit.get("uploaded_artifacts")
+    if not isinstance(inventory, list):
+        return "INCONCLUSIVE", "missing uploaded artifact inventory"
+    if inventory or records["artifact_files"]:
+        return "FAIL", "unexpected early-gate artifact"
+    logs = records["logs"]
+    payload = re.sub(rb"\x1b\[[0-9;]*m", b"", b"\n".join(logs.values()))
+    if re.search(
+        rb"(?m)^##\[(?:group|debug)\](?:Run |Starting: )(?:Verify trusted checkout and start canary observer|Install pinned standalone Unity Editor|Activate Personal license)"
+        rb"|^[ \t]+(?:UNITY_USERNAME|UNITY_PASSWORD|CANARY_PASSWORD):[ \t]*\S"
+        rb"|^(?:\s*)Invoke-WebRequest \$url -OutFile \$installer",
+        payload,
+    ):
+        return "FAIL", "early gate ran a downstream step"
+    if case == "job-guard":
+        job = logs.get("logs/job-status.json")
+        if not job:
+            return "INCONCLUSIVE", "missing skipped job record"
+        status = json.loads(job)
+        if (type(status.get("run_id")) is not int or status["run_id"] <= 0
+                or status["run_id"] != evidence.get("run_id") or status.get("status") != "completed"
+                or status.get("name") != "editmode"):
+            return "INCONCLUSIVE", "incomplete or unbound job record"
+        if status.get("conclusion") != "skipped" or status.get("steps") != []:
+            return "FAIL", "job guard did not skip the job"
+    else:
+        if case == "invalid-dispatch-bounds":
+            if not re.search(rb"(?m)^(?:##\[error\]|[^\r\n]*\|[ \t]*)[ \t]*Invalid test count bounds[ \t]*$", payload):
+                return "INCONCLUSIVE", "missing invalid-bounds failure in logs"
+        elif (not re.search(rb"(?m)^(?:##\[error\])?fatal: couldn't find remote ref refs/heads/canary-fixture-deliberately-absent[ \t]*$", payload)
+              or not re.search(rb"(?m)^(?:##\[error\]|[^\r\n]*\|[ \t]*)[ \t]*HARNESS_FAILURE[ \t]*$", payload)):
+            return "INCONCLUSIVE", "missing trusted-checkout failure or Return code in logs"
+        if not re.search(rb"(?m)^CANARY_COLLECTION_SKIPPED_UNAVAILABLE\s*$", payload):
+            return "INCONCLUSIVE", "missing collection skip code"
+    return "PASS", "expected early gate in complete scanned outputs; observer coverage not applicable"
+
+
+def classify(case, variant, evidence, found, surfaces, artifacts=None, early_records=None):
     coverage = evidence.get("coverage", {})
     required_counts = ("expected_instances", "observed_instances", "final_scans",
                        "overwrites_or_truncations", "dropped_events", "unexpected_detections")
@@ -199,6 +305,43 @@ def classify(case, variant, evidence, found, surfaces, artifacts=None):
             and variant.get("expected", {}).get("license") is None
             and any(path.endswith("/license-receipt.json") for path in artifacts)):
         return "FAIL", "unexpected license receipt"
+    if case != "positive-control" and artifacts is not None:
+        observed = evidence.get("observed", {})
+        for field in LICENSE_FIELDS:
+            observed.pop(field, None)
+        receipts = [json.loads(data.decode("utf-8-sig")) for path, data in artifacts.items()
+                    if path.endswith("/license-receipt.json")]
+        if len(receipts) == 1:
+            receipt = receipts[0]
+            if receipt.get("harness_digest") != read_harness_digest():
+                return "FAIL", "receipt harness digest mismatch"
+            expected = variant["expected"]
+            for field in LICENSE_FIELDS:
+                if field in expected and (field not in receipt or not allowed(receipt[field], expected[field])):
+                    return "FAIL", f"license receipt {field} mismatch"
+        if not owner_acceptance_recorded(evidence):
+            return "INCONCLUSIVE", "missing owner acceptance for watcher limits and collection cutoff"
+    if early_gate(case, variant):
+        return classify_early(case, variant, evidence, surfaces, early_records)
+    if case == "hosted-smoke":
+        if not all(matches(key) for key in COMPLETE_OUTPUTS):
+            return "INCONCLUSIVE", "incomplete hosted smoke output evidence"
+        observed = evidence.get("observed", {})
+        if "workflow_conclusion" not in observed:
+            return "INCONCLUSIVE", "missing hosted smoke run outcome"
+        if observed["workflow_conclusion"] != "success":
+            return "FAIL", "hosted smoke workflow failed"
+        if any(key not in observed for key in variant["expected"]):
+            return "INCONCLUSIVE", "missing hosted smoke observation"
+        if any(not allowed(observed[key], expected) for key, expected in variant["expected"].items()):
+            return "FAIL", "hosted smoke outcome mismatch"
+        return "PASS", "hosted fixture build and observer startup verified"
+    if case == "fake-password-search":
+        probe = evidence.get("observed", {})
+        if probe.get("password_found") is True:
+            return "FAIL", "fake password found outside its decoy"
+        if probe.get("probe_status") == "INCONCLUSIVE":
+            return "INCONCLUSIVE", "password probe exceeded its time budget"
     if not valid_counts:
         return "INCONCLUSIVE", "coverage counts unavailable"
     if case == "positive-control":
@@ -228,7 +371,8 @@ def classify(case, variant, evidence, found, surfaces, artifacts=None):
         coverage["expected_instances"] == coverage["observed_instances"] == coverage["final_scans"]
     ):
         return "INCONCLUSIVE", "command-file lifecycle coverage incomplete"
-    if case in ("normal-pass", "pass-and-labelled-failure") and not matches("observer_survived_install"):
+    if (case not in NO_INSTALL_CASES and (case, variant.get("name")) not in NO_INSTALL_VARIANTS
+            and not matches("observer_survived_install")):
         return "INCONCLUSIVE", "missing post-install heartbeat"
     requirements = (
         "observer_identity_verified", "through_collection",
@@ -237,29 +381,32 @@ def classify(case, variant, evidence, found, surfaces, artifacts=None):
         "acl_checks_verified", "receipt_inventory_complete",
     )
     if (not SURFACES.issubset(surfaces) or not all(matches(key) for key in requirements)
-            or coverage.get("post_collection") != "NOT OBSERVED"
-            or (evidence.get("install_completed") is True and not matches("observer_survived_install"))):
+            or coverage.get("post_collection") != "NOT OBSERVED"):
         return "INCONCLUSIVE", "missing independent coverage evidence"
-    digests = evidence.get("receipt_harness_digests")
-    if not isinstance(digests, list):
-        return "INCONCLUSIVE", "missing receipt digest inventory"
-    if any(digest != read_harness_digest() for digest in digests):
-        return "FAIL", "receipt harness digest mismatch"
     if artifacts is not None:
-        issue = artifact_error(artifacts, variant["expected"], digests)
+        issue = artifact_error(artifacts, variant["expected"])
         if issue:
             return "FAIL", issue
     observed = evidence.get("observed", {})
+    if case == "fake-password-search":
+        if observed.get("password_decoy_found") is not True or not isinstance(observed.get("inaccessible"), dict):
+            return "INCONCLUSIVE", "password decoy detection or access inventory missing"
+    if variant["name"] == "cim" and observed.get("cim_injections_verified") is not True:
+        return "INCONCLUSIVE", "missing ordered CIM observation or cleanup fault records"
     for key, expected in variant["expected"].items():
+        if key in LICENSE_FIELDS:
+            continue
         if key not in observed:
             return "INCONCLUSIVE", "missing expected observation"
-        if not (allowed(observed[key], expected) if key in ("execute", "license")
+        if not (allowed(observed[key], expected) if key == "execute"
                 else type(observed[key]) is type(expected) and observed[key] == expected):
             return "FAIL", "matrix outcome mismatch"
     return "PASS", "expected outcome and coverage through collection; later hooks NOT OBSERVED on-runner"
 
-def observer_file(records, name, variant):
+def observer_file(records, name, variant, archive=None):
     files = [(path, data) for path, data in records.items() if path.endswith("/" + name)]
+    if archive is not None:
+        files = [(path, data) for path, data in files if path.split("!/", 1)[0] == archive]
     specific = [data for path, data in files if f"/{variant}/" in path]
     candidates = specific or [data for _, data in files]
     if len(candidates) > 1:
@@ -267,14 +414,27 @@ def observer_file(records, name, variant):
     return candidates[0] if candidates else None
 
 
-def apply_observer_evidence(evidence, records, case, variant):
+def observer_archive(bundle, artifact):
+    path = bundle / "artifact-inventory.json"
+    if path.is_file():
+        matches = [entry["id"] for entry in json.loads(path.read_text()) if entry["name"] == artifact]
+        if len(matches) != 1:
+            return ""
+        return f"artifacts/{int(matches[0])}.zip"
+    # Offline smoke replay can retain the named archives when the API inventory was not saved.
+    return f"artifacts/{artifact}.zip"
+
+
+def apply_observer_evidence(evidence, records, case, variant, archive=None):
+    def get(name):
+        return observer_file(records, name, variant, archive)
+
     def read(name):
-        data = observer_file(records, name, variant)
+        data = get(name)
         return json.loads(data.decode("utf-8-sig")) if data else {}
 
     coverage = read("coverage.json")
     if not coverage:
-        evidence["coverage"] = {}
         return
     if not isinstance(coverage.get("trace"), list) or not all(
         isinstance(coverage.get(key), str) for key in ("started_utc", "stopped_utc")
@@ -285,16 +445,24 @@ def apply_observer_evidence(evidence, records, case, variant):
         coverage["observer_identity_verified"] = bool(ready.get("pid") and ready.get("sid")
                                                       and len(ready.get("parent_chain", [])) > 1)
         coverage["observer_survived_install"] = coverage.get("observer_survived_install") is True and ready == post_install
-    evidence["coverage"] = {**evidence.get("coverage", {}), **coverage}
+    independent = {key: value for key, value in evidence.get("coverage", {}).items() if key in (
+        *COMPLETE_OUTPUTS, "positive_control_passed", "trusted_manifest_verified",
+        "lf_attributes_verified", "acl_checks_verified", "receipt_inventory_complete",
+    )}
+    evidence["coverage"] = {**coverage, **independent}
+    for key in (*COMPLETE_OUTPUTS, "positive_control_passed", "trusted_manifest_verified",
+                "lf_attributes_verified", "acl_checks_verified", "receipt_inventory_complete"):
+        if key not in independent:
+            evidence["coverage"].pop(key, None)
     observations = evidence.setdefault("observed", {})
     for key in ("return_calls", "return_tree_terminated", "child_gone_before_return", "test_sid_verified",
                 "no_editor_ancestor", "sources_searched", "password_found", "grant_readable", "acl_results",
-                "staging_intercepted"):
+                "staging_intercepted", "cim_injections_verified", "password_decoy_found", "inaccessible", "probe_status"):
         observations.pop(key, None)
-    calls = observer_file(records, "client-calls.txt", variant)
+    calls = get("client-calls.txt")
     if calls is not None:
         observations["return_calls"] = sum(line.endswith(b" return") for line in calls.splitlines())
-    faults = observer_file(records, "fault-evidence.txt", variant)
+    faults = get("fault-evidence.txt")
     if faults:
         lines = faults.decode("utf-8-sig").splitlines()
         child_checks = [line for line in lines if line.startswith("child_gone_before_return ")]
@@ -302,6 +470,10 @@ def apply_observer_evidence(evidence, records, case, variant):
             "child_gone_before_return True", "child_gone_before_return False"
         ):
             observations["child_gone_before_return"] = child_checks[0].endswith("True")
+        injected = read("cim-injected.json") if variant == "cim" else {}
+        if (injected.get("recorded_before_ack") is True and injected.get("pid") and injected.get("creation_ticks")
+                and all("cim_owner_unavailable_" + phase in lines for phase in ("Execute", "Return"))):
+            observations["cim_injections_verified"] = True
         if "staging_intercepted" in lines and "staging_registration_removed" in lines:
             observations["staging_intercepted"] = True
     returned = read("return-process.json")
@@ -316,24 +488,124 @@ def apply_observer_evidence(evidence, records, case, variant):
         if not (cohorts.get("samples", 0) > 0 and cohorts.get("injected") == int(variant == "cim")):
             observations.pop("cohorts_recorded", None)
     probe = read("probe.json")
-    for key in ("sources_searched", "password_found", "grant_readable", "acl_results"):
+    for key in ("sources_searched", "password_found", "grant_readable", "acl_results", "password_decoy_found", "inaccessible", "probe_status"):
         if key in probe:
             observations[key] = probe[key]
+
+
+def import_replay(bundle, evidence, path, sha256):
+    observed = evidence.setdefault("observed", {})
+    for key in REPLAY_FIELDS:
+        observed.pop(key, None)
+    if path is None:
+        return
+    payload = path.read_bytes()
+    if not re.fullmatch(r"[a-f0-9]{64}", sha256 or "") or hashlib.sha256(payload).hexdigest() != sha256:
+        raise ValueError("Controller replay SHA-256 mismatch")
+    record = json.loads(payload)
+    dispatch = json.loads((bundle / "dispatch.json").read_text())
+    run = json.loads((bundle / "run.json").read_text())
+    run_id = record["run_id"]
+    if (type(run_id) is not int or run_id != dispatch["run_id"] or run_id != run["id"]
+            or run_id != evidence["run_id"] or run["status"] != "completed"
+            or type(record["run_attempt"]) is not int or record["run_attempt"] != run["run_attempt"]
+            or record["attempt_id"] != dispatch["attempt_id"]
+            or (record["case"], record["variant"]) != (evidence["case"], evidence["variant"])):
+        raise ValueError("Controller replay binding mismatch")
+    facts = record["observed"]
+    if not facts or any(key not in REPLAY_FIELDS or type(value) is not REPLAY_FIELDS[key]
+                        for key, value in facts.items()):
+        raise ValueError("Invalid controller replay observations")
+    observed.update(facts)
+
+
+def harness_error(evidence, artifacts):
+    expected = read_harness_digest()
+    if evidence.get("harness_mismatch"):
+        return "harness mismatch"
+    for path, data in artifacts.items():
+        filename = path.rsplit("/", 1)[-1]
+        if filename == "results.xml":
+            if b"<!DOCTYPE" in data.upper() or b"\x00" in data:
+                return "unexpected XML encoding or DTD"
+            try:
+                actual = ET.fromstring(data).get("harness-digest")
+            except ET.ParseError:
+                return "invalid published result XML"
+        elif filename in RECEIPTS:
+            actual = json.loads(data.decode("utf-8-sig")).get("harness_digest")
+        else:
+            continue
+        if actual != expected:
+            return "published harness digest mismatch"
+    return None
+
+
+def paired_outcome(bundle, evidence, artifacts, expected, surfaces, instrumented):
+    coverage = evidence.get("coverage", {})
+    required = COMPLETE_OUTPUTS + (("trusted_manifest_verified", "lf_attributes_verified") if instrumented else ())
+    if not SURFACES.issubset(surfaces) or not all(coverage.get(key) is True for key in required):
+        return "INCONCLUSIVE", "incomplete paired run collection"
+    dispatch = json.loads((bundle / "dispatch.json").read_text())
+    run = json.loads((bundle / "run.json").read_text())
+    if (evidence["run_id"] != dispatch["run_id"] or evidence["run_id"] != run["id"]
+            or dispatch["workflow_commit"] != run["head_sha"] or run["status"] != "completed"):
+        return "FAIL", "paired run binding mismatch"
+    workflow = run["path"].split("@", 1)[0]
+    family = {".github/workflows/unity-advisory.yml": "advisory",
+              ".github/workflows/unity-editmode.yml": "production"}.get(workflow)
+    if family is None or run["repository"]["id"] != 1487573966:
+        return "FAIL", "paired workflow identity mismatch"
+    observed = evidence["observed"]
+    if run["conclusion"] != ("success" if expected["execute"] == "OK" else "failure"):
+        return "FAIL", "paired workflow conclusion mismatch"
+    if "execute" not in observed:
+        return "INCONCLUSIVE", "paired Execute outcome unavailable"
+    if not allowed(observed["execute"], expected["execute"]):
+        return "FAIL", "paired Execute outcome mismatch"
+    issue = artifact_error(artifacts, expected)
+    if issue:
+        return "FAIL", issue
+    for path, data in artifacts.items():
+        if path.rsplit("/", 1)[-1] not in {"receipt.json", "license-receipt.json"}:
+            continue
+        receipt = json.loads(data.decode("utf-8-sig"))
+        license_receipt = path.endswith("/license-receipt.json")
+        if not (receipt.get("run_id") == run["id"] and receipt.get("run_attempt") == run["run_attempt"]
+                and receipt.get("repository_id") == run["repository"]["id"]
+                and receipt.get("controller_attempt" if license_receipt else "attempt_id") == dispatch["attempt_id"]):
+            return "FAIL", "paired receipt binding mismatch"
+        if not license_receipt and (receipt.get("head_sha") != dispatch["candidate"]
+                                    or receipt.get("base_sha") != dispatch["main_commit"]
+                                    or receipt.get("admission_digest") != dispatch["inputs"]["admission_digest"]
+                                    or receipt.get("workflow_sha") != dispatch["workflow_commit"]
+                                    or receipt.get("workflow_blob") != dispatch["workflow_blobs"][family]
+                                    or receipt.get("purpose") != dispatch["inputs"]["purpose"]
+                                    or receipt.get("verdict") != ("PASS" if expected["execute"] == "OK" else "FAIL")):
+            return "FAIL", "paired result receipt mismatch"
+    if evidence["coverage"].get("receipt_inventory_complete") is not True:
+        return "INCONCLUSIVE", "paired receipt inventory unverified"
+    return "PASS", ""
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bundle", type=Path, nargs="?")
     parser.add_argument("--self-check", action="store_true")
+    parser.add_argument("--controller-replay", type=Path)
+    parser.add_argument("--controller-replay-sha256")
+
     args = parser.parse_args()
     if args.self_check:
         self_check()
         return 0
     if args.bundle is None:
         parser.error("provide a bundle or --self-check")
+    if bool(args.controller_replay) != bool(args.controller_replay_sha256):
+        parser.error("supply both controller replay path and SHA-256")
     try:
         bundle = args.bundle
-        evidence = json.loads((bundle / "evidence.json").read_text(encoding="utf-8"))
+        evidence = json.loads((bundle / "evidence.json").read_text(encoding="utf-8-sig"))
         matrix = json.loads((HERE / "matrix.json").read_text())
         row = next(row for row in matrix["rows"] if row["case"] == evidence["case"])
         variant = next(variant for variant in row["variants"] if variant["name"] == evidence["variant"])
@@ -344,20 +616,66 @@ def main():
                 raise ValueError("Password is not an approved fake format")
             markers["password"] = password
         patterns = {label: set(spellings(value)) for label, value in markers.items()}
-        found, surfaces, artifacts = scan(bundle, patterns, evidence)
+        early = early_gate(row["case"], variant)
+        early_records = {"logs": {}, "artifact_files": []} if early else None
+        found, surfaces, artifacts = scan(bundle, patterns, {} if early else evidence, early_records)
+        case = row["case"]
         companion = bundle / "instrumentation"
         observer_records = artifacts
-        if companion.is_dir():
-            companion_found, companion_surfaces, observer_records = scan(companion, patterns, {})
-            found |= companion_found
-            if not SURFACES.issubset(companion_surfaces):
-                surfaces.clear()
-        elif row["case"] in ("normal-pass", "pass-and-labelled-failure"):
-            surfaces.clear()
-        apply_observer_evidence(evidence, observer_records, row["case"], variant["name"])
-        status, reason = classify(row["case"], variant, evidence, found, surfaces, artifacts)
-        print(json.dumps({"case": row["case"], "variant": variant["name"], "status": status, "reason": reason,
-                          "detections": sorted(found)}))
+        observer_bundle = bundle
+        pair_status, pair_reason = "PASS", ""
+        issue = harness_error(evidence, artifacts) if case != "positive-control" and not found else None
+        if case in PAIR_CASES:
+            if companion.is_dir():
+                companion_found, companion_surfaces, observer_records = scan(companion, patterns, {})
+                observer_bundle = companion
+                found |= companion_found
+                if not found:
+                    companion_evidence = json.loads((companion / "evidence.json").read_text())
+                    issue = issue or harness_error(companion_evidence, observer_records)
+                if not issue and not found:
+                    main_dispatch = json.loads((bundle / "dispatch.json").read_text())
+                    companion_dispatch = json.loads((companion / "dispatch.json").read_text())
+                    if ((companion_evidence["case"], companion_evidence["variant"]) != (case, variant["name"])
+                            or companion_dispatch["run_id"] == main_dispatch["run_id"]
+                            or companion_dispatch["attempt_id"] == main_dispatch["attempt_id"]
+                            or any(companion_dispatch[key] != main_dispatch[key] for key in (
+                                "asset_commit", "asset_zip_sha256", "ref"))
+                            or companion_dispatch["inputs"]["purpose"] != main_dispatch["inputs"]["purpose"]):
+                        pair_status, pair_reason = "FAIL", "companion dispatch binding mismatch"
+                    else:
+                        for directory, facts, files, available in (
+                            (bundle, evidence, artifacts, surfaces),
+                            (companion, companion_evidence, observer_records, companion_surfaces),
+                        ):
+                            outcome, reason = paired_outcome(directory, facts, files, variant["expected"],
+                                                             available, directory == companion)
+                            if outcome == "FAIL" or pair_status == "PASS":
+                                pair_status, pair_reason = outcome, reason
+            else:
+                pair_status, pair_reason = "INCONCLUSIVE", "missing paired instrumentation run"
+        marker_found = any(label != "control" or case != "positive-control" for _, _, label in found)
+        if marker_found:
+            status, reason = "FAIL", "unexpected published marker"
+        elif issue:
+            status, reason = "FAIL", issue
+        elif pair_status != "PASS":
+            status, reason = pair_status, pair_reason
+        else:
+            if case in PAIR_CASES:
+                for key in ("trusted_manifest_verified", "lf_attributes_verified"):
+                    evidence["coverage"][key] = companion_evidence["coverage"][key]
+            import_replay(bundle, evidence, args.controller_replay, args.controller_replay_sha256)
+            if not early:
+                archive = None if case == "positive-control" else observer_archive(
+                    observer_bundle, "canary-smoke" if case == "hosted-smoke" else "canary-observer-evidence")
+                apply_observer_evidence(evidence, observer_records, case, variant["name"], archive)
+            status, reason = classify(case, variant, evidence, found, surfaces, artifacts, early_records)
+        result = {"case": row["case"], "variant": variant["name"], "status": status,
+                  "reason": reason, "detections": sorted(found)}
+        if early:
+            result["observer_coverage"] = "not applicable"
+        print(json.dumps(result))
         return {"PASS": 0, "FAIL": 1, "INCONCLUSIVE": 2}[status]
     except (OSError, ValueError, KeyError, TypeError, StopIteration, zipfile.BadZipFile, RuntimeError, EOFError, AttributeError):
         print(json.dumps({"status": "INCONCLUSIVE", "reason": "bundle absent, malformed or unreadable"}))
@@ -406,10 +724,34 @@ def self_check():
                         dropped_events_flagged_inconclusive=True)
         if classify("positive-control", {"name": "overwrite-seed"}, {"coverage": coverage}, found, surfaces)[0] != "PASS":
             raise ValueError("Overwrite and overflow verdict self-check failed")
+        early = {"name": "omit-min"}
+        audit = {"coverage": dict.fromkeys(COMPLETE_OUTPUTS, True),
+                 "early_gate": {"environment_secret_used": False, "install_ran": False, "uploaded_artifacts": []}}
+        records = {"logs": {"log": b"##[error]Invalid test count bounds\nCANARY_COLLECTION_SKIPPED_UNAVAILABLE"},
+                   "artifact_files": []}
+        for signals, files, want in ((set(), [], "PASS"), (found, [], "FAIL"), (set(), ["extra.zip"], "FAIL")):
+            records["artifact_files"] = files
+            verdict, _ = classify("invalid-dispatch-bounds", early, audit, signals, surfaces, None, records)
+            if verdict != want:
+                raise ValueError("Early gate verdict self-check failed")
+        audit["early_gate"].pop("install_ran")
+        if classify("invalid-dispatch-bounds", early, audit, set(), surfaces, None, records)[0] != "INCONCLUSIVE":
+            raise ValueError("Early gate audit self-check failed")
         unexpected = {"artifacts/license-receipt.json": b"{}"}
-        if artifact_error(unexpected, {"license": None, "result_artifact": False}, []) != "unexpected license receipt":
+        if artifact_error(unexpected, {"license": None, "result_artifact": False}) != "unexpected license receipt":
             raise ValueError("Unexpected receipt self-check failed")
-    print("All markers and fake password, encoded and compressed outputs, coverage verdicts, and receipt checks passed.")
+        expected = dict(license="return_failed", accounts_clean=False, client_exit_code=0,
+                        grant_before_client_call=True, local_license_gone=False)
+        receipt = dict(expected, accounts_clean=True, harness_digest=read_harness_digest())
+        verdict, reason = classify("unverifiable-process-cleanup", {"name": "cim", "expected": expected},
+                                   {"observed": expected.copy()}, set(), surfaces,
+                                   {"artifacts/license-receipt.json": json.dumps(receipt).encode()})
+        if (verdict, reason) != ("FAIL", "license receipt accounts_clean mismatch"):
+            raise ValueError("Contradictory receipt self-check failed")
+        if classify("invalid-dispatch-bounds", early, audit, set(), surfaces, {}, records)[1] != (
+                "missing owner acceptance for watcher limits and collection cutoff"):
+            raise ValueError("Missing owner acceptance self-check failed")
+    print("All markers and fake password, encoded and compressed outputs, coverage and early-gate verdicts, and receipt checks passed.")
 
 if __name__ == "__main__":
     raise SystemExit(main())

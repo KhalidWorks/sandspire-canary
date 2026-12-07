@@ -1,4 +1,5 @@
 param([string] $State, [string] $Baseline)
+$env:PSModulePath = $null
 $ErrorActionPreference = 'Stop'
 $timer = [Diagnostics.Stopwatch]::StartNew()
 while ($timer.Elapsed.TotalMinutes -lt 24) {

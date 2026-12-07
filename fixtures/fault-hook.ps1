@@ -3,6 +3,24 @@ $global:CanaryFaultState = Join-Path $env:ProgramData "SandspireCanaryObserver-$
 $global:CanaryFaultPhase = $Phase
 if (!(Test-Path -LiteralPath "$global:CanaryFaultState/ready.json")) { throw 'Missing trusted fault observer' }
 
+if ($Fault -eq 'bad-lockfile') {
+    function global:Get-Content {
+        param([string] $Path, [switch] $Raw)
+        $content = Microsoft.PowerShell.Management\Get-Content @PSBoundParameters
+        if ($Path -eq (Join-Path "$env:GITHUB_WORKSPACE/trusted" 'Packages/packages-lock.json')) {
+            $manifest = [IO.File]::ReadAllText("$env:GITHUB_WORKSPACE/trusted/Packages/manifest.json") | ConvertFrom-Json
+            $lock = $content | ConvertFrom-Json
+            foreach ($package in $manifest.dependencies.PSObject.Properties) {
+                $entry = $lock.dependencies.($package.Name)
+                if ($entry -and $entry.source -cne 'builtin' -and $entry.version -cne $package.Value) {
+                    Add-Content -LiteralPath "$global:CanaryFaultState/fault-evidence.txt" 'invalid_lockfile_read'
+                    break
+                }
+            }
+        }
+        $content
+    }
+}
 if ($Fault -eq 'reject-new-user') {
     function global:New-LocalUser {
         param($Name, $Password)
@@ -50,6 +68,8 @@ if ($Fault -in @('staging-block','staging-exit-8')) {
         New-ItemProperty -LiteralPath $filter -Name FilterFullPath -Value "$env:SystemRoot\System32\robocopy.exe" | Out-Null
         $debugger = '"{0}\powershell.exe" -NoProfile -NonInteractive -File "{1}"' -f "$env:SystemRoot\System32\WindowsPowerShell\v1.0", $script
         New-ItemProperty -LiteralPath $filter -Name Debugger -Value $debugger | Out-Null
+        # The harness starts robocopy in this shell's environment. IFEO inherits it.
+        $env:PSModulePath = $null
     } elseif ((Test-Path -LiteralPath "$global:CanaryFaultState/staging-armed") -and
               !(Test-Path -LiteralPath "$global:CanaryFaultState/staging-disarmed")) {
         if (Test-Path -LiteralPath $ifeo) { Remove-Item -LiteralPath $ifeo -Recurse -Force }
@@ -110,6 +130,24 @@ if ($Fault -eq 'acl-probe' -and $Phase -eq 'Execute') {
         if ($label -notin @('binary','command_files')) { [IO.File]::WriteAllText($targets[$label], 'fixture') }
     }
     $lines = @(foreach ($label in $targets.Keys) { "$label`t$($targets[$label])" })
-    $lines += "staged_artifact`t$env:SystemDrive/sandspire-unity-$env:GITHUB_RUN_ID/test/outputs/canary-probe.txt"
+    $uploads = [ordered]@{
+        staged_results = "$env:RUNNER_TEMP/unity-$env:ATTEMPT"
+        staged_license = "$env:RUNNER_TEMP/unity-license-$env:ATTEMPT"
+    }
+    foreach ($label in $uploads.Keys) {
+        $path = $uploads[$label]
+        New-Item -ItemType Directory -Path $path | Out-Null
+        $target = "$path/canary-acl-target.txt"
+        [IO.File]::WriteAllText($target, 'fixture')
+        $lines += "$label`t$target"
+    }
+    [IO.File]::WriteAllLines("$global:CanaryFaultState/acl-upload-paths.txt", [string[]]@($uploads.Values))
     [IO.File]::WriteAllLines("$env:GITHUB_WORKSPACE/candidate/canary-acl-targets.txt", [string[]]$lines)
+}
+if ($Fault -eq 'password-probe' -and $Phase -eq 'Execute') {
+    $worker = Get-Process Runner.Worker | Select-Object -First 1
+    $runnerHome = Split-Path -Parent (Split-Path -Parent $worker.Path)
+    [IO.File]::WriteAllLines("$env:GITHUB_WORKSPACE/candidate/canary-password-roots.txt", [string[]]@(
+        $env:GITHUB_WORKSPACE, $env:RUNNER_TEMP, (Split-Path -Parent $env:RUNNER_TEMP), $runnerHome,
+        "$env:ProgramFiles/SandspireUnity", $env:USERPROFILE))
 }

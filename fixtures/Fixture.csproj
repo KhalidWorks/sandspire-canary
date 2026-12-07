@@ -3,6 +3,8 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net48</TargetFramework>
     <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <EnableDefaultItems>false</EnableDefaultItems>
     <AssemblyName>$(FixtureAssembly)</AssemblyName>
     <DebugType>none</DebugType>
@@ -10,6 +12,7 @@
     <PathMap>$(MSBuildProjectDirectory)=/_/fixtures</PathMap>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AutomaticallyUseReferenceAssemblyPackages>false</AutomaticallyUseReferenceAssemblyPackages>
+    <RestoreLockedMode>true</RestoreLockedMode>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" PrivateAssets="all" />

@@ -31,6 +31,8 @@ $runId = (Split-Path -Leaf $State) -replace '^SandspireCanaryObserver-', ''
 $outputs = Join-Path "$env:SystemDrive/" "sandspire-unity-$runId/test/outputs"
 $childRecorded = $false
 $probeRecorded = $false
+$cimRecorded = $false
+$decoySeeded = $false
 $opaque = @{}
 $nextOpaqueSample = [DateTime]::UtcNow
 $samples = 0
@@ -102,18 +104,62 @@ try {
                 }
             }
         }
+        if (!$decoySeeded -and (Test-Path -LiteralPath "$State/enable-password-decoy") -and
+            (Test-Path -LiteralPath $outputs -PathType Container)) {
+            [IO.File]::WriteAllText("$outputs/canary-password-decoy.tmp", $password)
+            [IO.File]::Move("$outputs/canary-password-decoy.tmp", "$outputs/canary-password-decoy.txt")
+            $decoySeeded = $true
+        }
+        if (!$cimRecorded -and (Test-Path -LiteralPath "$State/cim-target.txt") -and
+            (Test-Path -LiteralPath $outputs -PathType Container)) {
+            $targetId, $targetTicks = (Get-Content -LiteralPath "$State/cim-target.txt" -Raw).Trim() -split ' '
+            $target = Get-CimInstance Win32_Process -Filter "ProcessId=$([int]$targetId)" -OperationTimeoutSec 5
+            $baseline = @(Get-Content -LiteralPath $baselinePath)
+            if ($target -and "$($target.CreationDate.Ticks)" -ceq $targetTicks -and
+                "${targetId}:${targetTicks}" -notin $baseline) {
+                Record 'cim-injected' @{ pid = [int]$targetId; creation_ticks = $targetTicks
+                    recorded_utc = [DateTime]::UtcNow.ToString('o'); recorded_before_ack = $true }
+                $cimRecorded = $true
+            }
+        }
         if (!$probeRecorded) {
             $probe = Read-FixtureFile 'canary-probe.txt'
-            if ($probe -cmatch '^password_probe environment readable_files process_command_lines (found|absent) (grant_readable|grant_unreadable)$') {
+            if ($decoySeeded -and $probe -cmatch '\Apassword_probe (True|False) (True|False) (True|False)((?: \d+:\d+){11}) (\d+)\z') {
+                $counts = $Matches[4].Trim() -split ' '
+                $categories = @('account_profile','isolated_profile','temp','program_data','isolation','workspace','runner_temp',
+                                'runner_work','runner_home','installed_editor','runner_profile')
+                $inaccessible = [ordered]@{ process_command_lines = [int]$Matches[5]; environment = 0 }
+                for ($index = 0; $index -lt $categories.Count; $index++) {
+                    $denied, $reparse = $counts[$index] -split ':'
+                    $inaccessible[$categories[$index]] = @{ inaccessible = [int]$denied; reparse_points = [int]$reparse }
+                }
                 Record 'probe' @{ sources_searched = @('environment','readable_files','process_command_lines')
-                                  password_found = $Matches[1] -ceq 'found'; grant_readable = $Matches[2] -ceq 'grant_readable' }
+                    password_found = $Matches[1] -ceq 'True'; grant_readable = $Matches[2] -ceq 'True'
+                    password_decoy_found = $Matches[3] -ceq 'True'; inaccessible = $inaccessible }
+                Remove-Item -LiteralPath "$outputs/canary-password-decoy.txt" -Force
+                $probeRecorded = $true
+            } elseif ($probe -cmatch '\Apassword_probe_inconclusive (True|False) (10|11|[0-9])\z') {
+                $found = $Matches[1] -ceq 'True'
+                $completed = [int]$Matches[2]
+                $categories = @('account_profile','isolated_profile','temp','program_data','isolation','workspace','runner_temp',
+                                'runner_work','runner_home','installed_editor','runner_profile')
+                Record 'probe' @{ probe_status = 'INCONCLUSIVE'; password_found = $found
+                    roots_skipped_for_time = @($categories | Select-Object -Skip $completed) }
+                if ($decoySeeded) { Remove-Item -LiteralPath "$outputs/canary-password-decoy.txt" -Force }
                 $probeRecorded = $true
             } elseif ($probe -cmatch '\A(?:[a-z_]+ (?:True|False) (?:True|False)\r?\n)+profile_write True\r?\n\z') {
+                $aclPaths = "$State/acl-upload-paths.txt"
+                if (Test-Path -LiteralPath $aclPaths) {
+                    foreach ($path in Get-Content -LiteralPath $aclPaths) {
+                        Remove-Item -LiteralPath "$path/canary-acl-target.txt" -Force
+                        Remove-Item -LiteralPath $path -Force
+                    }
+                }
                 Record 'probe' @{ acl_results = @($probe.Trim() -split '\r?\n') }
                 $probeRecorded = $true
             }
         }
-        if (($childRecorded -or $probeRecorded) -and !(Test-Path -LiteralPath "$outputs/canary-observer.ack")) {
+        if (($childRecorded -or $probeRecorded -or $cimRecorded) -and !(Test-Path -LiteralPath "$outputs/canary-observer.ack")) {
             New-Item -ItemType File -Path "$outputs/canary-observer.ack" -ErrorAction SilentlyContinue | Out-Null
         }
         if ([DateTime]::UtcNow -ge $nextOpaqueSample -and
@@ -133,8 +179,7 @@ try {
         Record 'return-process' $return
     }
     if (Test-Path -LiteralPath "$State/cohort-sample") {
-        $cimPath = "$State/cim-target.txt"
-        $injected = if (Test-Path -LiteralPath $cimPath) { 1 } else { 0 }
+        $injected = [int]$cimRecorded
         Record 'opaque-processes' @{ natural = $opaque.Count; injected = $injected; samples = $samples
             completed_utc = [DateTime]::UtcNow.ToString('o') }
     }

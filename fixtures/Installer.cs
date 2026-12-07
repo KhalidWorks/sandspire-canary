@@ -21,7 +21,6 @@ internal static class Installer
             Directory.Exists(root)) return 2;
         if (Environment.GetEnvironmentVariable("GITHUB_REPOSITORY") != "KhalidWorks/sandspire-canary" ||
             Environment.GetEnvironmentVariable("GITHUB_REPOSITORY_ID") != "1487573966") return 2;
-        Environment.SetEnvironmentVariable("PSModulePath", null);
         Install("editor", Path.Combine(root, @"Editor\Unity.exe"));
         Install("client", Path.Combine(root, @"Editor\Data\Resources\Licensing\Client\Unity.Licensing.Client.exe"));
         string state = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),

@@ -23,7 +23,7 @@ try {
         Start-Sleep -Milliseconds 100
     }
     foreach ($name in @('ready.json', 'post-install.json', 'coverage.json', 'client-calls.txt',
-                        'fault-evidence.txt', 'return-process.json', 'editor-child.json', 'probe.json', 'opaque-processes.json')) {
+                        'fault-evidence.txt', 'return-process.json', 'editor-child.json', 'probe.json', 'opaque-processes.json', 'cim-injected.json')) {
         if (Test-Path -LiteralPath "$state/$name") {
             Copy-Item -LiteralPath "$state/$name" -Destination $Destination
         }

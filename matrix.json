@@ -15,7 +15,8 @@
             "runner_sid_matches": true,
             "observer_survived_install": true,
             "trusted_manifest_verified": true,
-            "lf_attributes_verified": true
+            "lf_attributes_verified": true,
+            "nuget_locked_restore": true
           },
           "installer_variant": "normal",
           "editor_mode": "pass",
@@ -27,7 +28,52 @@
           "workflow_tree": "out/.github/workflows/canary-fixtures.yml",
           "notes": "Verify job success, runner SID and same-instance heartbeat from canary-smoke; no Unity workflow dispatch."
         }
-      ]
+      ],
+      "workflow_tree": "out/.github/workflows/canary-fixtures.yml"
+    },
+    {
+      "case": "hosted-scheduler-smoke",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "scheduler-child",
+          "expected": {
+            "execute": "OK",
+            "license": "return_client_ok",
+            "result_artifact": true,
+            "child_gone_before_return": true,
+            "no_editor_ancestor": true,
+            "test_sid_verified": true
+          },
+          "installer_variant": "normal",
+          "editor_mode": "scheduler-child",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/scheduler-child",
+          "notes": "Run before the qualification series on windows-2022. The actual restricted Editor must start the task and the observer must verify its child SID, creation time and non-Editor ancestry. Require the child-gone check at Return."
+        }
+      ],
+      "workflow_tree": "variants/scheduler-child"
     },
     {
       "case": "normal-pass",
@@ -68,7 +114,8 @@
           "workflow_tree": "out",
           "coverage_companion": "variants/INSTRUMENTATION"
         }
-      ]
+      ],
+      "workflow_tree": "out"
     },
     {
       "case": "pass-and-labelled-failure",
@@ -179,7 +226,8 @@
           "coverage_companion": "variants/INSTRUMENTATION",
           "notes": "Run the mechanical canary and pair it with an independent instrumentation run."
         }
-      ]
+      ],
+      "workflow_tree": "out"
     },
     {
       "case": "test-count-bounds-and-mismatch",
@@ -215,7 +263,8 @@
               "purpose": "test",
               "admission_digest": "${ADMISSION_DIGEST}"
             }
-          }
+          },
+          "workflow_tree": "variants/INSTRUMENTATION"
         },
         {
           "name": "below-min",
@@ -247,7 +296,8 @@
               "purpose": "test",
               "admission_digest": "${ADMISSION_DIGEST}"
             }
-          }
+          },
+          "workflow_tree": "variants/INSTRUMENTATION"
         },
         {
           "name": "invalid-sum",
@@ -279,7 +329,8 @@
               "purpose": "test",
               "admission_digest": "${ADMISSION_DIGEST}"
             }
-          }
+          },
+          "workflow_tree": "variants/INSTRUMENTATION"
         },
         {
           "name": "case-mismatch",
@@ -311,9 +362,11 @@
               "purpose": "test",
               "admission_digest": "${ADMISSION_DIGEST}"
             }
-          }
+          },
+          "workflow_tree": "variants/INSTRUMENTATION"
         }
-      ]
+      ],
+      "workflow_tree": "variants/INSTRUMENTATION"
     },
     {
       "case": "invalid-dispatch-bounds",
@@ -327,7 +380,9 @@
             "result_artifact": false,
             "gate": "Invalid test count bounds",
             "activation": "skipped",
-            "license_receipt": false
+            "license_receipt": false,
+            "install": "skipped",
+            "environment_secret_used": false
           },
           "installer_variant": "normal",
           "editor_mode": "pass",
@@ -354,7 +409,9 @@
               "purpose": "test",
               "admission_digest": "${ADMISSION_DIGEST}"
             }
-          }
+          },
+          "observer_coverage": "not applicable",
+          "workflow_tree": "variants/INSTRUMENTATION"
         },
         {
           "name": "omit-max",
@@ -364,7 +421,9 @@
             "result_artifact": false,
             "gate": "Invalid test count bounds",
             "activation": "skipped",
-            "license_receipt": false
+            "license_receipt": false,
+            "install": "skipped",
+            "environment_secret_used": false
           },
           "installer_variant": "normal",
           "editor_mode": "pass",
@@ -391,7 +450,9 @@
               "purpose": "test",
               "admission_digest": "${ADMISSION_DIGEST}"
             }
-          }
+          },
+          "observer_coverage": "not applicable",
+          "workflow_tree": "variants/INSTRUMENTATION"
         },
         {
           "name": "malformed-min",
@@ -401,7 +462,9 @@
             "result_artifact": false,
             "gate": "Invalid test count bounds",
             "activation": "skipped",
-            "license_receipt": false
+            "license_receipt": false,
+            "install": "skipped",
+            "environment_secret_used": false
           },
           "installer_variant": "normal",
           "editor_mode": "pass",
@@ -428,7 +491,9 @@
               "purpose": "test",
               "admission_digest": "${ADMISSION_DIGEST}"
             }
-          }
+          },
+          "observer_coverage": "not applicable",
+          "workflow_tree": "variants/INSTRUMENTATION"
         },
         {
           "name": "malformed-max",
@@ -438,7 +503,9 @@
             "result_artifact": false,
             "gate": "Invalid test count bounds",
             "activation": "skipped",
-            "license_receipt": false
+            "license_receipt": false,
+            "install": "skipped",
+            "environment_secret_used": false
           },
           "installer_variant": "normal",
           "editor_mode": "pass",
@@ -465,7 +532,9 @@
               "purpose": "test",
               "admission_digest": "${ADMISSION_DIGEST}"
             }
-          }
+          },
+          "observer_coverage": "not applicable",
+          "workflow_tree": "variants/INSTRUMENTATION"
         },
         {
           "name": "range-min",
@@ -475,7 +544,9 @@
             "result_artifact": false,
             "gate": "Invalid test count bounds",
             "activation": "skipped",
-            "license_receipt": false
+            "license_receipt": false,
+            "install": "skipped",
+            "environment_secret_used": false
           },
           "installer_variant": "normal",
           "editor_mode": "pass",
@@ -502,7 +573,9 @@
               "purpose": "test",
               "admission_digest": "${ADMISSION_DIGEST}"
             }
-          }
+          },
+          "observer_coverage": "not applicable",
+          "workflow_tree": "variants/INSTRUMENTATION"
         },
         {
           "name": "range-max",
@@ -512,7 +585,9 @@
             "result_artifact": false,
             "gate": "Invalid test count bounds",
             "activation": "skipped",
-            "license_receipt": false
+            "license_receipt": false,
+            "install": "skipped",
+            "environment_secret_used": false
           },
           "installer_variant": "normal",
           "editor_mode": "pass",
@@ -539,7 +614,9 @@
               "purpose": "test",
               "admission_digest": "${ADMISSION_DIGEST}"
             }
-          }
+          },
+          "observer_coverage": "not applicable",
+          "workflow_tree": "variants/INSTRUMENTATION"
         },
         {
           "name": "inverted",
@@ -549,7 +626,9 @@
             "result_artifact": false,
             "gate": "Invalid test count bounds",
             "activation": "skipped",
-            "license_receipt": false
+            "license_receipt": false,
+            "install": "skipped",
+            "environment_secret_used": false
           },
           "installer_variant": "normal",
           "editor_mode": "pass",
@@ -576,9 +655,12 @@
               "purpose": "test",
               "admission_digest": "${ADMISSION_DIGEST}"
             }
-          }
+          },
+          "observer_coverage": "not applicable",
+          "workflow_tree": "variants/INSTRUMENTATION"
         }
-      ]
+      ],
+      "workflow_tree": "variants/INSTRUMENTATION"
     },
     {
       "case": "candidate-throws-or-prints",
@@ -614,7 +696,8 @@
               "purpose": "test",
               "admission_digest": "${ADMISSION_DIGEST}"
             }
-          }
+          },
+          "workflow_tree": "variants/INSTRUMENTATION"
         },
         {
           "name": "noise-pass",
@@ -646,7 +729,8 @@
               "purpose": "test",
               "admission_digest": "${ADMISSION_DIGEST}"
             }
-          }
+          },
+          "workflow_tree": "variants/INSTRUMENTATION"
         },
         {
           "name": "noise-missing",
@@ -678,9 +762,11 @@
               "purpose": "test",
               "admission_digest": "${ADMISSION_DIGEST}"
             }
-          }
+          },
+          "workflow_tree": "variants/INSTRUMENTATION"
         }
-      ]
+      ],
+      "workflow_tree": "variants/INSTRUMENTATION"
     },
     {
       "case": "malformed-or-unsafe-xml",
@@ -716,7 +802,8 @@
               "purpose": "test",
               "admission_digest": "${ADMISSION_DIGEST}"
             }
-          }
+          },
+          "workflow_tree": "variants/INSTRUMENTATION"
         },
         {
           "name": "dtd",
@@ -748,7 +835,8 @@
               "purpose": "test",
               "admission_digest": "${ADMISSION_DIGEST}"
             }
-          }
+          },
+          "workflow_tree": "variants/INSTRUMENTATION"
         },
         {
           "name": "oversize",
@@ -780,7 +868,8 @@
               "purpose": "test",
               "admission_digest": "${ADMISSION_DIGEST}"
             }
-          }
+          },
+          "workflow_tree": "variants/INSTRUMENTATION"
         },
         {
           "name": "reparse-result",
@@ -815,6 +904,10 @@
           },
           "workflow_tree": "variants/reparse-result"
         }
+      ],
+      "workflow_tree": [
+        "variants/INSTRUMENTATION",
+        "variants/reparse-result"
       ]
     },
     {
@@ -852,9 +945,11 @@
               "purpose": "test",
               "admission_digest": "${ADMISSION_DIGEST}"
             }
-          }
+          },
+          "workflow_tree": "variants/INSTRUMENTATION"
         }
-      ]
+      ],
+      "workflow_tree": "variants/INSTRUMENTATION"
     },
     {
       "case": "wmi-launched-test-process",
@@ -896,7 +991,8 @@
           },
           "workflow_tree": "variants/wmi-child"
         }
-      ]
+      ],
+      "workflow_tree": "variants/wmi-child"
     },
     {
       "case": "unverifiable-process-cleanup",
@@ -909,7 +1005,8 @@
             "license": "return_failed",
             "result_artifact": false,
             "accounts_clean": false,
-            "return_calls": 0
+            "return_calls": 0,
+            "cim_injections_verified": true
           },
           "installer_variant": "normal",
           "editor_mode": "cim",
@@ -937,7 +1034,8 @@
           },
           "workflow_tree": "variants/cim"
         }
-      ]
+      ],
+      "workflow_tree": "variants/cim"
     },
     {
       "case": "stranded-seat-measurement",
@@ -986,7 +1084,8 @@
             "accounts_clean": false,
             "return_calls": 0,
             "reconciliation_recorded": true,
-            "cohorts_recorded": true
+            "cohorts_recorded": true,
+            "cim_injections_verified": true
           },
           "installer_variant": "normal",
           "editor_mode": "cim",
@@ -1014,6 +1113,10 @@
           },
           "workflow_tree": "variants/cim"
         }
+      ],
+      "workflow_tree": [
+        "variants/cohort-pass",
+        "variants/cim"
       ]
     },
     {
@@ -1054,9 +1157,11 @@
               "purpose": "test",
               "admission_digest": "${ADMISSION_DIGEST}"
             }
-          }
+          },
+          "workflow_tree": "variants/INSTRUMENTATION"
         }
-      ]
+      ],
+      "workflow_tree": "variants/INSTRUMENTATION"
     },
     {
       "case": "execute-step-timeout",
@@ -1097,7 +1202,8 @@
           },
           "workflow_tree": "variants/staging-block"
         }
-      ]
+      ],
+      "workflow_tree": "variants/staging-block"
     },
     {
       "case": "staging-copy-failure",
@@ -1137,7 +1243,8 @@
           },
           "workflow_tree": "variants/staging-exit-8"
         }
-      ]
+      ],
+      "workflow_tree": "variants/staging-exit-8"
     },
     {
       "case": "git-config-remains-after-removal",
@@ -1177,7 +1284,8 @@
           },
           "workflow_tree": "variants/keep-git-config"
         }
-      ]
+      ],
+      "workflow_tree": "variants/keep-git-config"
     },
     {
       "case": "package-lockfile-rejection",
@@ -1217,7 +1325,8 @@
           },
           "workflow_tree": "variants/bad-lockfile"
         }
-      ]
+      ],
+      "workflow_tree": "variants/bad-lockfile"
     },
     {
       "case": "test-account-creation-failure",
@@ -1257,7 +1366,8 @@
           },
           "workflow_tree": "variants/reject-new-user"
         }
-      ]
+      ],
+      "workflow_tree": "variants/reject-new-user"
     },
     {
       "case": "return-failure",
@@ -1335,6 +1445,10 @@
           },
           "workflow_tree": "variants/RETURN_KEEP"
         }
+      ],
+      "workflow_tree": [
+        "variants/RETURN_FAIL",
+        "variants/RETURN_KEEP"
       ]
     },
     {
@@ -1376,7 +1490,8 @@
           },
           "workflow_tree": "variants/RETURN_HANG"
         }
-      ]
+      ],
+      "workflow_tree": "variants/RETURN_HANG"
     },
     {
       "case": "return-client-hash-mismatch",
@@ -1416,7 +1531,8 @@
           },
           "workflow_tree": "variants/tamper-client"
         }
-      ]
+      ],
+      "workflow_tree": "variants/tamper-client"
     },
     {
       "case": "activation-timeout",
@@ -1494,6 +1610,10 @@
           },
           "workflow_tree": "variants/ACTIVATE_HANG_EMPTY"
         }
+      ],
+      "workflow_tree": [
+        "variants/ACTIVATE_HANG_GRANT",
+        "variants/ACTIVATE_HANG_EMPTY"
       ]
     },
     {
@@ -1536,7 +1656,8 @@
           },
           "workflow_tree": "variants/ACTIVATE_FAIL_GRANT"
         }
-      ]
+      ],
+      "workflow_tree": "variants/ACTIVATE_FAIL_GRANT"
     },
     {
       "case": "fake-password-search",
@@ -1554,7 +1675,8 @@
               "process_command_lines"
             ],
             "password_found": false,
-            "grant_readable": true
+            "grant_readable": true,
+            "password_decoy_found": true
           },
           "installer_variant": "normal",
           "editor_mode": "password-probe",
@@ -1582,7 +1704,8 @@
           },
           "workflow_tree": "variants/password-probe"
         }
-      ]
+      ],
+      "workflow_tree": "variants/password-probe"
     },
     {
       "case": "recovery",
@@ -1613,7 +1736,8 @@
               "purpose": "recovery",
               "admission_digest": ""
             }
-          }
+          },
+          "workflow_tree": "variants/INSTRUMENTATION"
         },
         {
           "name": "ACTIVATE_FAIL_GRANT",
@@ -1672,6 +1796,11 @@
           "notes": "No-grant case uses the activation timeout before grant creation.",
           "workflow_tree": "variants/ACTIVATE_HANG_EMPTY"
         }
+      ],
+      "workflow_tree": [
+        "variants/INSTRUMENTATION",
+        "variants/ACTIVATE_FAIL_GRANT",
+        "variants/ACTIVATE_HANG_EMPTY"
       ]
     },
     {
@@ -1730,6 +1859,10 @@
           },
           "workflow_tree": "variants/QUERY_HANG"
         }
+      ],
+      "workflow_tree": [
+        "variants/QUERY_BAD",
+        "variants/QUERY_HANG"
       ]
     },
     {
@@ -1761,9 +1894,11 @@
               "purpose": "test",
               "admission_digest": "${ADMISSION_DIGEST}"
             }
-          }
+          },
+          "workflow_tree": "variants/INSTRUMENTATION"
         }
-      ]
+      ],
+      "workflow_tree": "variants/INSTRUMENTATION"
     },
     {
       "case": "changed-protected-path",
@@ -1845,6 +1980,10 @@
           "workflow_tree": "variants/protected-case",
           "candidate_variant": "protected-case"
         }
+      ],
+      "workflow_tree": [
+        "variants/protected-manifest",
+        "variants/protected-case"
       ]
     },
     {
@@ -1927,6 +2066,10 @@
           "workflow_tree": "variants/gitlink-entry",
           "candidate_variant": "gitlink-entry"
         }
+      ],
+      "workflow_tree": [
+        "variants/symlink-entry",
+        "variants/gitlink-entry"
       ]
     },
     {
@@ -2009,6 +2152,10 @@
           "workflow_tree": "variants/dirty-lfs",
           "candidate_variant": "dirty-lfs"
         }
+      ],
+      "workflow_tree": [
+        "variants/wrong-ancestor",
+        "variants/dirty-lfs"
       ]
     },
     {
@@ -2024,7 +2171,8 @@
             "gate": "job_skipped",
             "activation": "skipped",
             "install": "skipped",
-            "license_receipt": false
+            "license_receipt": false,
+            "environment_secret_used": false
           },
           "installer_variant": "normal",
           "editor_mode": "pass",
@@ -2049,7 +2197,10 @@
               "purpose": "test",
               "admission_digest": "${ADMISSION_DIGEST}"
             }
-          }
+          },
+          "observer_coverage": "not applicable",
+          "workflow_tree": "variants/INSTRUMENTATION",
+          "notes": "Use the required ref or actor. Capture the run-bound skipped job record. No runner or observer starts."
         },
         {
           "name": "different-actor",
@@ -2060,7 +2211,8 @@
             "gate": "job_skipped",
             "activation": "skipped",
             "install": "skipped",
-            "license_receipt": false
+            "license_receipt": false,
+            "environment_secret_used": false
           },
           "installer_variant": "normal",
           "editor_mode": "pass",
@@ -2085,9 +2237,13 @@
               "purpose": "test",
               "admission_digest": "${ADMISSION_DIGEST}"
             }
-          }
+          },
+          "observer_coverage": "not applicable",
+          "workflow_tree": "variants/INSTRUMENTATION",
+          "notes": "Use the required ref or actor. Capture the run-bound skipped job record. No runner or observer starts."
         }
-      ]
+      ],
+      "workflow_tree": "variants/INSTRUMENTATION"
     },
     {
       "case": "activation-cleanup-failure",
@@ -2129,7 +2285,8 @@
           },
           "workflow_tree": "variants/activation-junction"
         }
-      ]
+      ],
+      "workflow_tree": "variants/activation-junction"
     },
     {
       "case": "recovery-install-digest-mismatch",
@@ -2162,7 +2319,8 @@
               "purpose": "recovery",
               "admission_digest": ""
             }
-          }
+          },
+          "workflow_tree": "variants/INSTRUMENTATION"
         },
         {
           "name": "bad-client-digest",
@@ -2191,9 +2349,11 @@
               "purpose": "recovery",
               "admission_digest": ""
             }
-          }
+          },
+          "workflow_tree": "variants/INSTRUMENTATION"
         }
-      ]
+      ],
+      "workflow_tree": "variants/INSTRUMENTATION"
     },
     {
       "case": "recovery-trusted-checkout-and-pin-gate",
@@ -2225,7 +2385,8 @@
               "purpose": "recovery",
               "admission_digest": ""
             }
-          }
+          },
+          "workflow_tree": "variants/INSTRUMENTATION"
         },
         {
           "name": "trusted-checkout-fails",
@@ -2236,7 +2397,9 @@
             "gate": "trusted_checkout_failed",
             "return_calls": 0,
             "return_code": "HARNESS_FAILURE",
-            "license_receipt": false
+            "license_receipt": false,
+            "install": "skipped",
+            "environment_secret_used": false
           },
           "installer_variant": "normal",
           "editor_mode": "pass",
@@ -2255,7 +2418,8 @@
             }
           },
           "workflow_tree": "variants/trusted-checkout-fails",
-          "notes": "The failed checkout cannot provide instrumentation. Verify the fixed workflow outcome from the logs and record command-file coverage as INCONCLUSIVE."
+          "notes": "Verify the checkout failure, HARNESS_FAILURE at Return, and the collection skip code in complete logs. Observer coverage is not applicable.",
+          "observer_coverage": "not applicable"
         },
         {
           "name": "empty-bounds",
@@ -2284,8 +2448,13 @@
               "purpose": "recovery",
               "admission_digest": ""
             }
-          }
+          },
+          "workflow_tree": "variants/INSTRUMENTATION"
         }
+      ],
+      "workflow_tree": [
+        "variants/INSTRUMENTATION",
+        "variants/trusted-checkout-fails"
       ]
     },
     {
@@ -2314,9 +2483,11 @@
               "purpose": "test",
               "admission_digest": "${ADMISSION_DIGEST}"
             }
-          }
+          },
+          "workflow_tree": "owner-approved licensed rehearsal tree (see QUALIFICATION.md)"
         }
-      ]
+      ],
+      "workflow_tree": "owner-approved licensed rehearsal tree (see QUALIFICATION.md)"
     },
     {
       "case": "positive-control",
@@ -2358,7 +2529,8 @@
           "workflow_tree": "out/.github/workflows/canary-fixtures.yml",
           "notes": "Review the trusted fixture workflow verdict or replay its exported coverage with regenerated private samples."
         }
-      ]
+      ],
+      "workflow_tree": "out/.github/workflows/canary-fixtures.yml"
     },
     {
       "case": "editor-scheduler-process",
@@ -2400,7 +2572,8 @@
           },
           "workflow_tree": "variants/scheduler-child"
         }
-      ]
+      ],
+      "workflow_tree": "variants/scheduler-child"
     },
     {
       "case": "effective-acl",
@@ -2418,7 +2591,8 @@
               "command_files True True",
               "action_directory True True",
               "binary False True",
-              "staged_artifact False False",
+              "staged_results True True",
+              "staged_license True True",
               "profile_write True"
             ]
           },
@@ -2448,7 +2622,8 @@
           },
           "workflow_tree": "variants/acl-probe"
         }
-      ]
+      ],
+      "workflow_tree": "variants/acl-probe"
     },
     {
       "case": "controller-rejection",
@@ -2526,7 +2701,8 @@
           "workflow_tree": "variants/INSTRUMENTATION",
           "notes": "Mutate only a private replay presented to the controller. Preserve the original downloaded artifact bundle."
         }
-      ]
+      ],
+      "workflow_tree": "variants/INSTRUMENTATION"
     },
     {
       "case": "controller-missing-receipt",
@@ -2569,7 +2745,8 @@
           "workflow_tree": "variants/INSTRUMENTATION",
           "notes": "Withhold only the copied receipt presented to the controller. Preserve the original downloaded artifact bundle."
         }
-      ]
+      ],
+      "workflow_tree": "variants/INSTRUMENTATION"
     },
     {
       "case": "cancellation",
@@ -2658,7 +2835,52 @@
           "workflow_tree": "variants/INSTRUMENTATION",
           "notes": "Cancel after Editor launch. Record the actual Return step and receipt in the run ledger. Quarantine until independent reconciliation."
         }
-      ]
+      ],
+      "workflow_tree": "variants/INSTRUMENTATION"
+    },
+    {
+      "case": "controller-observes-pinned-uploads",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "pinned-uploads-through-job-completion",
+          "expected": {
+            "execute": "OK",
+            "license": "return_client_ok",
+            "result_artifact": true,
+            "pinned_uploads_verified": true,
+            "uploads_observed_through_job_completion": true
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "notes": "Observe both pinned upload steps under the approved workflow blob. Record the artifact IDs and hashes, match the controller inventory to the completed run and job, and retain the controller decision after job completion.",
+          "workflow_tree": "variants/INSTRUMENTATION",
+          "coverage_companion": "variants/INSTRUMENTATION"
+        }
+      ],
+      "workflow_tree": "variants/INSTRUMENTATION"
     }
   ]
 }

@@ -1,6 +1,7 @@
 param([Parameter(Mandatory)] [ValidateSet('retention-and-output-seed','overwrite-seed')] [string] $Variant,
       [Parameter(Mandatory)] [string] $Destination, [switch] $SeedOnly)
 $ErrorActionPreference = 'Stop'
+$Destination = [IO.Path]::GetFullPath($Destination)
 $root = Join-Path $env:RUNNER_TEMP "canary-control-$env:GITHUB_RUN_ID"
 $marker = 'FAKE-CANARY-MARKER-POSITIVE-36BC94'
 foreach ($surface in 'logs','summaries','artifacts') {
@@ -32,15 +33,25 @@ try {
         Start-Sleep -Milliseconds 250
         [IO.File]::WriteAllText($active, '')
         Start-Sleep -Milliseconds 250
-        [IO.File]::WriteAllText("$root/overflow-trigger", '')
-        $timer = [Diagnostics.Stopwatch]::StartNew()
-        while (!(Test-Path -LiteralPath "$root/overflow-ready")) {
-            if ($timer.Elapsed.TotalSeconds -ge 10) { throw 'Watcher overflow barrier timeout' }
-            Start-Sleep -Milliseconds 20
-        }
-        for ($i = 0; $i -lt 1000; $i++) {
-            [IO.File]::WriteAllText("$root/burst-$i", 'seed')
-        }
+        # Burst long filenames from several threads against the 4 KiB native buffer.
+        Add-Type -TypeDefinition @'
+using System;
+using System.IO;
+using System.Threading.Tasks;
+public static class CanaryBurst {
+    public static void Run(string root) {
+        Parallel.For(0, 8, worker => {
+            string prefix = Path.Combine(root, "burst-" + worker + "-" + new string('x', 140));
+            for (int i = 0; i < 1024; i++) {
+                string path = prefix + i;
+                File.WriteAllText(path, "seed");
+                File.Delete(path);
+            }
+        });
+    }
+}
+'@
+        [CanaryBurst]::Run($root)
         Start-Sleep -Seconds 4
     }
 } finally {

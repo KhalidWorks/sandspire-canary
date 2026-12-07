@@ -1,4 +1,4 @@
-param([string] $ControlDirectory)
+param([string] $ControlDirectory, [switch] $PasswordDecoy)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_REPOSITORY -cne 'KhalidWorks/sandspire-canary' -or
     $env:GITHUB_REPOSITORY_ID -cne '1487573966' -or $env:GITHUB_RUN_ID -cnotmatch '^\d+$' -or
@@ -14,6 +14,7 @@ if ($LASTEXITCODE) { throw 'Observer state ACL failed' }
 Copy-Item -LiteralPath @("$PSScriptRoot/observer.ps1", "$PSScriptRoot/CommandFiles.cs") -Destination $state
 [IO.File]::WriteAllText("$state/password.txt", $env:CANARY_PASSWORD)
 [IO.File]::WriteAllText("$state/client-calls.txt", '')
+if ($PasswordDecoy) { [IO.File]::WriteAllText("$state/enable-password-decoy", '') }
 $retention = Join-Path $env:RUNNER_TEMP "canary-retained-$env:GITHUB_RUN_ID"
 New-Item -ItemType Directory -Path $retention | Out-Null
 & "$env:SystemRoot/System32/icacls.exe" $retention /inheritance:r /grant:r "*$($identity.User.Value):(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /Q | Out-Null

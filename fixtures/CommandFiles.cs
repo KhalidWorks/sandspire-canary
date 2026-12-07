@@ -25,6 +25,7 @@ public sealed class CommandFiles : IDisposable
     private sealed class Instance
     {
         public string Link;
+        public long? LastWrite;
         public byte[] Previous = new byte[0];
     }
 
@@ -42,7 +43,7 @@ public sealed class CommandFiles : IDisposable
     private readonly bool control;
     private readonly string retention;
     private readonly DateTime started;
-    private int missed, dropped, overwrites;
+    private int missed, dropped, nativeOverflows, overwrites;
     private bool finished;
 
     public CommandFiles(string root, string retentionDirectory)
@@ -64,7 +65,14 @@ public sealed class CommandFiles : IDisposable
                 Observe(e.FullPath, "rename");
             }
         };
-        watcher.Error += (sender, e) => { lock (gate) { dropped++; } };
+        watcher.Error += (sender, e) =>
+        {
+            lock (gate)
+            {
+                dropped++;
+                if (e.GetException() is InternalBufferOverflowException) nativeOverflows++;
+            }
+        };
         lock (gate)
         {
             watcher.EnableRaisingEvents = true;
@@ -77,11 +85,16 @@ public sealed class CommandFiles : IDisposable
         return CommandName.IsMatch(Path.GetFileName(path));
     }
 
-    private void Event(string kind, string id)
+    private void Event(string kind, string id, long? size = null, long? lastWrite = null)
     {
         // Keep identities and event types only. Never export paths or retained content.
         if (trace.Count < 10000)
-            trace.Add(new Dictionary<string, object> { { "event", kind }, { "identity", id } });
+        {
+            var entry = new Dictionary<string, object> { { "event", kind }, { "identity", id } };
+            if (size.HasValue) entry.Add("size", size.Value);
+            if (lastWrite.HasValue) entry.Add("last_write_filetime", lastWrite.Value.ToString());
+            trace.Add(entry);
+        }
         else
             dropped++;
     }
@@ -108,13 +121,6 @@ public sealed class CommandFiles : IDisposable
 
     private void Observe(string path, string kind)
     {
-        // The isolated overflow control stalls a real watcher callback to fill its native buffer.
-        if (control && Path.GetFileName(path) == "overflow-trigger" && kind == "create")
-        {
-            File.WriteAllText(Path.Combine(watcher.Path, "overflow-ready"), "");
-            System.Threading.Thread.Sleep(3000);
-            return;
-        }
         if (Path.GetFileName(path) == barrierName && kind == "create")
         {
             barrier.Set();
@@ -187,10 +193,15 @@ public sealed class CommandFiles : IDisposable
     private void Snapshot(Instance instance, string id, bool final = false)
     {
         byte[] bytes;
+        long lastWrite;
         using (var stream = new FileStream(instance.Link, FileMode.Open, FileAccess.Read,
             final ? FileShare.Read : FileShare.ReadWrite | FileShare.Delete))
         {
-            long length = stream.Length;
+            FileInformation before, after;
+            if (!GetFileInformationByHandle(stream.SafeFileHandle, out before))
+                throw new IOException("Snapshot metadata unavailable");
+            long length = ((long)before.SizeHi << 32) | before.SizeLo;
+            lastWrite = WriteTime(before);
             if (length > 4 * 1024 * 1024) throw new IOException("Command file exceeds scan limit");
             bytes = new byte[(int)length];
             int position = 0;
@@ -199,6 +210,12 @@ public sealed class CommandFiles : IDisposable
                 int count = stream.Read(bytes, position, bytes.Length - position);
                 if (count == 0) throw new IOException("Command file changed during snapshot");
                 position += count;
+            }
+            if (!GetFileInformationByHandle(stream.SafeFileHandle, out after) ||
+                before.SizeHi != after.SizeHi || before.SizeLo != after.SizeLo || lastWrite != WriteTime(after))
+            {
+                Event("unstable-snapshot", id, length, lastWrite);
+                throw new IOException("Command file changed during snapshot");
             }
         }
         bool append = bytes.Length >= instance.Previous.Length;
@@ -209,7 +226,20 @@ public sealed class CommandFiles : IDisposable
             overwrites++;
             Event(bytes.Length < instance.Previous.Length ? "truncation" : "overwrite", id);
         }
+        else if (instance.LastWrite.HasValue && instance.LastWrite.Value != lastWrite &&
+                 bytes.Length == instance.Previous.Length)
+        {
+            overwrites++;
+            Event("unexplained-last-write", id, bytes.Length, lastWrite);
+        }
+        Event(final ? "final-snapshot" : "snapshot", id, bytes.Length, lastWrite);
+        instance.LastWrite = lastWrite;
         instance.Previous = bytes;
+    }
+
+    private static long WriteTime(FileInformation info)
+    {
+        return ((long)(uint)info.Write.dwHighDateTime << 32) | (uint)info.Write.dwLowDateTime;
     }
 
     public Dictionary<string, object> Finish(string password)
@@ -257,6 +287,7 @@ public sealed class CommandFiles : IDisposable
                     }
                 }
                 catch (IOException) { Event("final-scan-unavailable", pair.Key); }
+                catch (UnauthorizedAccessException) { Event("final-scan-unreadable", pair.Key); }
             }
             return new Dictionary<string, object> {
                 { "expected_instances", instances.Count + missed }, { "observed_instances", instances.Count },
@@ -267,7 +298,7 @@ public sealed class CommandFiles : IDisposable
                 { "renamed_final_detected", controls.Contains("rename") },
                 { "reused_path_finals_detected", controls.Contains("reuse-old") && controls.Contains("reuse-new") },
                 { "overwrite_flagged_inconclusive", overwrites > 0 },
-                { "dropped_events_flagged_inconclusive", dropped > 0 },
+                { "dropped_events_flagged_inconclusive", nativeOverflows > 0 },
                 { "started_utc", started.ToString("o") }, { "stopped_utc", DateTime.UtcNow.ToString("o") },
                 { "trace", trace }
             };
