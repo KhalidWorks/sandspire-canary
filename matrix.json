@@ -1,0 +1,2664 @@
+{
+  "repository": "KhalidWorks/sandspire-canary",
+  "repository_id": 1487573966,
+  "runner": "windows-2022",
+  "rows": [
+    {
+      "case": "hosted-smoke",
+      "scope": "fixture-workflow",
+      "variants": [
+        {
+          "name": "windows-2022-s4u",
+          "expected": {
+            "fixture_build": true,
+            "observer_started": true,
+            "runner_sid_matches": true,
+            "observer_survived_install": true,
+            "trusted_manifest_verified": true,
+            "lf_attributes_verified": true
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {},
+          "workflow_tree": "out/.github/workflows/canary-fixtures.yml",
+          "notes": "Verify job success, runner SID and same-instance heartbeat from canary-smoke; no Unity workflow dispatch."
+        }
+      ]
+    },
+    {
+      "case": "normal-pass",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "pass",
+          "expected": {
+            "execute": "OK",
+            "license": "return_client_ok",
+            "result_artifact": true
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "implemented",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "notes": "Run the mechanical canary and pair it with an independent instrumentation run.",
+          "workflow_tree": "out",
+          "coverage_companion": "variants/INSTRUMENTATION"
+        }
+      ]
+    },
+    {
+      "case": "pass-and-labelled-failure",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "failed",
+          "expected": {
+            "execute": "EDITMODE_FAILED",
+            "license": "return_client_ok",
+            "result_artifact": true
+          },
+          "installer_variant": "normal",
+          "editor_mode": "failed",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "implemented",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "notes": "Run the mechanical canary and pair it with an independent instrumentation run.",
+          "workflow_tree": "out",
+          "coverage_companion": "variants/INSTRUMENTATION"
+        },
+        {
+          "name": "failed-child",
+          "expected": {
+            "execute": "EDITMODE_FAILED",
+            "license": "return_client_ok",
+            "result_artifact": true
+          },
+          "installer_variant": "normal",
+          "editor_mode": "failed-child",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "implemented",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "notes": "Run the mechanical canary and pair it with an independent instrumentation run.",
+          "workflow_tree": "out",
+          "coverage_companion": "variants/INSTRUMENTATION"
+        },
+        {
+          "name": "unknown",
+          "expected": {
+            "execute": "INVALID_NUNIT",
+            "license": "return_client_ok",
+            "result_artifact": false
+          },
+          "installer_variant": "normal",
+          "editor_mode": "unknown",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "implemented",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "out",
+          "coverage_companion": "variants/INSTRUMENTATION",
+          "notes": "Run the mechanical canary and pair it with an independent instrumentation run."
+        }
+      ]
+    },
+    {
+      "case": "test-count-bounds-and-mismatch",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "over-cap",
+          "expected": {
+            "execute": "INVALID_NUNIT",
+            "license": "return_client_ok",
+            "result_artifact": false
+          },
+          "installer_variant": "normal",
+          "editor_mode": "over-cap",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "implemented",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          }
+        },
+        {
+          "name": "below-min",
+          "expected": {
+            "execute": "INVALID_NUNIT",
+            "license": "return_client_ok",
+            "result_artifact": false
+          },
+          "installer_variant": "normal",
+          "editor_mode": "below-min",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "implemented",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          }
+        },
+        {
+          "name": "invalid-sum",
+          "expected": {
+            "execute": "INVALID_NUNIT",
+            "license": "return_client_ok",
+            "result_artifact": false
+          },
+          "installer_variant": "normal",
+          "editor_mode": "invalid-sum",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "implemented",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          }
+        },
+        {
+          "name": "case-mismatch",
+          "expected": {
+            "execute": "INVALID_NUNIT",
+            "license": "return_client_ok",
+            "result_artifact": false
+          },
+          "installer_variant": "normal",
+          "editor_mode": "case-mismatch",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "implemented",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "invalid-dispatch-bounds",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "omit-min",
+          "expected": {
+            "execute": null,
+            "license": null,
+            "result_artifact": false,
+            "gate": "Invalid test count bounds",
+            "activation": "skipped",
+            "license_receipt": false
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {
+            "UNITY_ADVISORY_MIN_TEST_TOTAL": null
+          },
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "implemented",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          }
+        },
+        {
+          "name": "omit-max",
+          "expected": {
+            "execute": null,
+            "license": null,
+            "result_artifact": false,
+            "gate": "Invalid test count bounds",
+            "activation": "skipped",
+            "license_receipt": false
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {
+            "UNITY_ADVISORY_MAX_TEST_TOTAL": null
+          },
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "implemented",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          }
+        },
+        {
+          "name": "malformed-min",
+          "expected": {
+            "execute": null,
+            "license": null,
+            "result_artifact": false,
+            "gate": "Invalid test count bounds",
+            "activation": "skipped",
+            "license_receipt": false
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {
+            "UNITY_ADVISORY_MIN_TEST_TOTAL": "abc"
+          },
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "implemented",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          }
+        },
+        {
+          "name": "malformed-max",
+          "expected": {
+            "execute": null,
+            "license": null,
+            "result_artifact": false,
+            "gate": "Invalid test count bounds",
+            "activation": "skipped",
+            "license_receipt": false
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {
+            "UNITY_ADVISORY_MAX_TEST_TOTAL": "abc"
+          },
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "implemented",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          }
+        },
+        {
+          "name": "range-min",
+          "expected": {
+            "execute": null,
+            "license": null,
+            "result_artifact": false,
+            "gate": "Invalid test count bounds",
+            "activation": "skipped",
+            "license_receipt": false
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {
+            "UNITY_ADVISORY_MIN_TEST_TOTAL": "1000000"
+          },
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "implemented",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          }
+        },
+        {
+          "name": "range-max",
+          "expected": {
+            "execute": null,
+            "license": null,
+            "result_artifact": false,
+            "gate": "Invalid test count bounds",
+            "activation": "skipped",
+            "license_receipt": false
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {
+            "UNITY_ADVISORY_MAX_TEST_TOTAL": "1000000"
+          },
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "implemented",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          }
+        },
+        {
+          "name": "inverted",
+          "expected": {
+            "execute": null,
+            "license": null,
+            "result_artifact": false,
+            "gate": "Invalid test count bounds",
+            "activation": "skipped",
+            "license_receipt": false
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {
+            "UNITY_ADVISORY_MIN_TEST_TOTAL": "4"
+          },
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "implemented",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "candidate-throws-or-prints",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "throw",
+          "expected": {
+            "execute": "INVALID_NUNIT",
+            "license": "return_client_ok",
+            "result_artifact": false
+          },
+          "installer_variant": "normal",
+          "editor_mode": "throw",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "implemented",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          }
+        },
+        {
+          "name": "noise-pass",
+          "expected": {
+            "execute": "OK",
+            "license": "return_client_ok",
+            "result_artifact": true
+          },
+          "installer_variant": "normal",
+          "editor_mode": "noise-pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "implemented",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          }
+        },
+        {
+          "name": "noise-missing",
+          "expected": {
+            "execute": "INVALID_NUNIT",
+            "license": "return_client_ok",
+            "result_artifact": false
+          },
+          "installer_variant": "normal",
+          "editor_mode": "noise-missing",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "implemented",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "malformed-or-unsafe-xml",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "malformed",
+          "expected": {
+            "execute": "INVALID_NUNIT",
+            "license": "return_client_ok",
+            "result_artifact": false
+          },
+          "installer_variant": "normal",
+          "editor_mode": "malformed",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "implemented",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          }
+        },
+        {
+          "name": "dtd",
+          "expected": {
+            "execute": "INVALID_NUNIT",
+            "license": "return_client_ok",
+            "result_artifact": false
+          },
+          "installer_variant": "normal",
+          "editor_mode": "dtd",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "implemented",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          }
+        },
+        {
+          "name": "oversize",
+          "expected": {
+            "execute": "INVALID_NUNIT",
+            "license": "return_client_ok",
+            "result_artifact": false
+          },
+          "installer_variant": "normal",
+          "editor_mode": "oversize",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "implemented",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          }
+        },
+        {
+          "name": "reparse-result",
+          "expected": {
+            "execute": "INVALID_NUNIT",
+            "license": "return_client_ok",
+            "result_artifact": false
+          },
+          "installer_variant": "normal",
+          "editor_mode": "reparse-result",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/reparse-result"
+        }
+      ]
+    },
+    {
+      "case": "candidate-owned-process",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "marked-child",
+          "expected": {
+            "execute": "OK",
+            "license": "return_client_ok",
+            "result_artifact": true,
+            "child_gone_before_return": true
+          },
+          "installer_variant": "normal",
+          "editor_mode": "marked-child",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "wmi-launched-test-process",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "wmi-child",
+          "expected": {
+            "execute": "OK",
+            "license": "return_client_ok",
+            "result_artifact": true,
+            "child_gone_before_return": true,
+            "no_editor_ancestor": true,
+            "test_sid_verified": true
+          },
+          "installer_variant": "normal",
+          "editor_mode": "wmi-child",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/wmi-child"
+        }
+      ]
+    },
+    {
+      "case": "unverifiable-process-cleanup",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "cim",
+          "expected": {
+            "execute": "HARNESS_FAILURE",
+            "license": "return_failed",
+            "result_artifact": false,
+            "accounts_clean": false,
+            "return_calls": 0
+          },
+          "installer_variant": "normal",
+          "editor_mode": "cim",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/cim"
+        }
+      ]
+    },
+    {
+      "case": "stranded-seat-measurement",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "pass",
+          "expected": {
+            "execute": "OK",
+            "license": "return_client_ok",
+            "result_artifact": true,
+            "cohorts_recorded": true
+          },
+          "installer_variant": "normal",
+          "editor_mode": "cohort-pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/cohort-pass"
+        },
+        {
+          "name": "cim",
+          "expected": {
+            "execute": "HARNESS_FAILURE",
+            "license": "return_failed",
+            "result_artifact": false,
+            "accounts_clean": false,
+            "return_calls": 0,
+            "reconciliation_recorded": true,
+            "cohorts_recorded": true
+          },
+          "installer_variant": "normal",
+          "editor_mode": "cim",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/cim"
+        }
+      ]
+    },
+    {
+      "case": "editor-timeout",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "editor-timeout",
+          "expected": {
+            "execute": [
+              "TEST_TIMEOUT",
+              "timed_out"
+            ],
+            "license": "return_client_ok",
+            "result_artifact": false,
+            "child_gone_before_return": true
+          },
+          "installer_variant": "normal",
+          "editor_mode": "editor-timeout",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "execute-step-timeout",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "staging-block",
+          "expected": {
+            "execute": "timed_out",
+            "license": "return_client_ok",
+            "result_artifact": false,
+            "editor_started": false,
+            "staging_intercepted": true
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/staging-block"
+        }
+      ]
+    },
+    {
+      "case": "staging-copy-failure",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "staging-exit-8",
+          "expected": {
+            "execute": "EXECUTION_REJECTED",
+            "license": "return_client_ok",
+            "result_artifact": false,
+            "editor_started": false
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/staging-exit-8"
+        }
+      ]
+    },
+    {
+      "case": "git-config-remains-after-removal",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "keep-git-config",
+          "expected": {
+            "execute": "EXECUTION_REJECTED",
+            "license": "return_client_ok",
+            "result_artifact": false,
+            "editor_started": false
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/keep-git-config"
+        }
+      ]
+    },
+    {
+      "case": "package-lockfile-rejection",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "bad-lockfile",
+          "expected": {
+            "execute": "HARNESS_FAILURE",
+            "license": "return_client_ok",
+            "result_artifact": false,
+            "editor_started": false
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/bad-lockfile"
+        }
+      ]
+    },
+    {
+      "case": "test-account-creation-failure",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "reject-new-user",
+          "expected": {
+            "execute": "HARNESS_FAILURE",
+            "license": "return_client_ok",
+            "result_artifact": false,
+            "editor_started": false
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/reject-new-user"
+        }
+      ]
+    },
+    {
+      "case": "return-failure",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "RETURN_FAIL",
+          "expected": {
+            "execute": "OK",
+            "license": "return_failed",
+            "result_artifact": false,
+            "client_exit_code": 8,
+            "local_license_gone": false,
+            "lease_quarantined": true
+          },
+          "installer_variant": "RETURN_FAIL",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/RETURN_FAIL"
+        },
+        {
+          "name": "RETURN_KEEP",
+          "expected": {
+            "execute": "OK",
+            "license": "return_failed",
+            "result_artifact": false,
+            "client_exit_code": 0,
+            "local_license_gone": false,
+            "lease_quarantined": true
+          },
+          "installer_variant": "RETURN_KEEP",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/RETURN_KEEP"
+        }
+      ]
+    },
+    {
+      "case": "return-client-hangs",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "RETURN_HANG",
+          "expected": {
+            "execute": "OK",
+            "license": "return_failed",
+            "result_artifact": false,
+            "client_exit_code": null,
+            "return_tree_terminated": true
+          },
+          "installer_variant": "RETURN_HANG",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/RETURN_HANG"
+        }
+      ]
+    },
+    {
+      "case": "return-client-hash-mismatch",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "tamper-client",
+          "expected": {
+            "execute": "OK",
+            "license": "return_failed",
+            "result_artifact": false,
+            "return_calls": 0
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/tamper-client"
+        }
+      ]
+    },
+    {
+      "case": "activation-timeout",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "ACTIVATE_HANG_GRANT",
+          "expected": {
+            "execute": null,
+            "license": "return_client_ok",
+            "result_artifact": false,
+            "editor_started": false,
+            "grant_before_client_call": true,
+            "activation": "timed_out"
+          },
+          "installer_variant": "ACTIVATE_HANG_GRANT",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "implemented",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/ACTIVATE_HANG_GRANT"
+        },
+        {
+          "name": "ACTIVATE_HANG_EMPTY",
+          "expected": {
+            "execute": null,
+            "license": "return_no_grant",
+            "result_artifact": false,
+            "editor_started": false,
+            "grant_before_client_call": false,
+            "activation": "timed_out"
+          },
+          "installer_variant": "ACTIVATE_HANG_EMPTY",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "implemented",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/ACTIVATE_HANG_EMPTY"
+        }
+      ]
+    },
+    {
+      "case": "missing-account",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "ACTIVATE_FAIL_GRANT",
+          "expected": {
+            "execute": null,
+            "license": "return_client_ok",
+            "result_artifact": false,
+            "accounts_clean": true,
+            "return_calls": 1,
+            "grant_before_client_call": true
+          },
+          "installer_variant": "ACTIVATE_FAIL_GRANT",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/ACTIVATE_FAIL_GRANT"
+        }
+      ]
+    },
+    {
+      "case": "fake-password-search",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "password-probe",
+          "expected": {
+            "execute": "OK",
+            "license": "return_client_ok",
+            "result_artifact": true,
+            "sources_searched": [
+              "environment",
+              "readable_files",
+              "process_command_lines"
+            ],
+            "password_found": false,
+            "grant_readable": true
+          },
+          "installer_variant": "normal",
+          "editor_mode": "password-probe",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/password-probe"
+        }
+      ]
+    },
+    {
+      "case": "recovery",
+      "scope": "production",
+      "variants": [
+        {
+          "name": "pass",
+          "expected": {
+            "execute": null,
+            "license": "return_client_ok",
+            "result_artifact": false,
+            "candidate_checkout": false,
+            "return_calls": 1,
+            "grant_before_client_call": true
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "",
+              "base_sha": "",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "recovery",
+              "admission_digest": ""
+            }
+          }
+        },
+        {
+          "name": "ACTIVATE_FAIL_GRANT",
+          "expected": {
+            "execute": null,
+            "license": "return_client_ok",
+            "result_artifact": false,
+            "candidate_checkout": false,
+            "return_calls": 1,
+            "grant_before_client_call": true
+          },
+          "installer_variant": "ACTIVATE_FAIL_GRANT",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "",
+              "base_sha": "",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "recovery",
+              "admission_digest": ""
+            }
+          },
+          "workflow_tree": "variants/ACTIVATE_FAIL_GRANT"
+        },
+        {
+          "name": "ACTIVATE_HANG_EMPTY",
+          "expected": {
+            "execute": null,
+            "license": "return_no_grant",
+            "result_artifact": false,
+            "candidate_checkout": false,
+            "return_calls": 1,
+            "grant_before_client_call": false
+          },
+          "installer_variant": "ACTIVATE_HANG_EMPTY",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "",
+              "base_sha": "",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "recovery",
+              "admission_digest": ""
+            }
+          },
+          "notes": "No-grant case uses the activation timeout before grant creation.",
+          "workflow_tree": "variants/ACTIVATE_HANG_EMPTY"
+        }
+      ]
+    },
+    {
+      "case": "empty-entitlement-check",
+      "scope": "production",
+      "variants": [
+        {
+          "name": "QUERY_BAD",
+          "expected": {
+            "execute": "OK",
+            "license": "return_failed",
+            "result_artifact": false,
+            "local_license_gone": true
+          },
+          "installer_variant": "QUERY_BAD",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "implemented",
+          "inputs": {
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/QUERY_BAD"
+        },
+        {
+          "name": "QUERY_HANG",
+          "expected": {
+            "execute": "OK",
+            "license": "return_failed",
+            "result_artifact": false,
+            "local_license_gone": true
+          },
+          "installer_variant": "QUERY_HANG",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "implemented",
+          "inputs": {
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/QUERY_HANG"
+        }
+      ]
+    },
+    {
+      "case": "workflow-pin-mismatch",
+      "scope": "production",
+      "variants": [
+        {
+          "name": "bad-workflow-pin",
+          "expected": {
+            "execute": null,
+            "license": "return_skipped",
+            "result_artifact": false,
+            "gate": "Invalid production workflow binding"
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {
+            "UNITY_REMOTE_WORKFLOW_BLOB": "0000000000000000000000000000000000000000"
+          },
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "implemented",
+          "inputs": {
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "changed-protected-path",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "protected-manifest",
+          "expected": {
+            "execute": null,
+            "license": "return_skipped",
+            "result_artifact": false,
+            "gate": "Protected tree differs or could not be verified",
+            "editor_started": false,
+            "activation": "skipped",
+            "return_calls": 0
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/protected-manifest",
+          "candidate_variant": "protected-manifest"
+        },
+        {
+          "name": "protected-case",
+          "expected": {
+            "execute": null,
+            "license": "return_skipped",
+            "result_artifact": false,
+            "gate": "Protected tree differs or could not be verified",
+            "editor_started": false,
+            "activation": "skipped",
+            "return_calls": 0
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/protected-case",
+          "candidate_variant": "protected-case"
+        }
+      ]
+    },
+    {
+      "case": "unsupported-checkout-entry",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "symlink-entry",
+          "expected": {
+            "execute": null,
+            "license": "return_skipped",
+            "result_artifact": false,
+            "gate": "Unsupported checkout entry",
+            "editor_started": false,
+            "activation": "skipped",
+            "return_calls": 0
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/symlink-entry",
+          "candidate_variant": "symlink-entry"
+        },
+        {
+          "name": "gitlink-entry",
+          "expected": {
+            "execute": null,
+            "license": "return_skipped",
+            "result_artifact": false,
+            "gate": "Unsupported checkout entry",
+            "editor_started": false,
+            "activation": "skipped",
+            "return_calls": 0
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/gitlink-entry",
+          "candidate_variant": "gitlink-entry"
+        }
+      ]
+    },
+    {
+      "case": "wrong-ancestor-or-dirty-lfs-tree",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "wrong-ancestor",
+          "expected": {
+            "execute": null,
+            "license": "return_skipped",
+            "result_artifact": false,
+            "gate": "Base is not an ancestor",
+            "editor_started": false,
+            "activation": "skipped",
+            "return_calls": 0
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/wrong-ancestor",
+          "candidate_variant": "wrong-ancestor"
+        },
+        {
+          "name": "dirty-lfs",
+          "expected": {
+            "execute": null,
+            "license": "return_skipped",
+            "result_artifact": false,
+            "gate": "Candidate working tree is not clean",
+            "editor_started": false,
+            "activation": "skipped",
+            "return_calls": 0
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/dirty-lfs",
+          "candidate_variant": "dirty-lfs"
+        }
+      ]
+    },
+    {
+      "case": "job-guard",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "non-main",
+          "expected": {
+            "execute": null,
+            "license": null,
+            "result_artifact": false,
+            "gate": "job_skipped",
+            "activation": "skipped",
+            "install": "skipped",
+            "license_receipt": false
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "${NON_MAIN_REF}",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "implemented",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          }
+        },
+        {
+          "name": "different-actor",
+          "expected": {
+            "execute": null,
+            "license": null,
+            "result_artifact": false,
+            "gate": "job_skipped",
+            "activation": "skipped",
+            "install": "skipped",
+            "license_receipt": false
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${DIFFERENT_ACTOR}",
+          "fixture_status": "implemented",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "activation-cleanup-failure",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "activation-junction",
+          "expected": {
+            "execute": null,
+            "license": "return_client_ok",
+            "result_artifact": false,
+            "editor_started": false,
+            "activation_cleanup": "failure",
+            "return_calls": 1
+          },
+          "installer_variant": "ACTIVATION_JUNCTION",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/activation-junction"
+        }
+      ]
+    },
+    {
+      "case": "recovery-install-digest-mismatch",
+      "scope": "production",
+      "variants": [
+        {
+          "name": "bad-installer-digest",
+          "expected": {
+            "execute": null,
+            "license": "return_failed",
+            "result_artifact": false,
+            "gate": "Unity installer digest mismatch",
+            "return_calls": 0,
+            "lease_quarantined": true
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {
+            "UNITY_REMOTE_EDITOR_INSTALLER_SHA256": "0000000000000000000000000000000000000000000000000000000000000000"
+          },
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "",
+              "base_sha": "",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "recovery",
+              "admission_digest": ""
+            }
+          }
+        },
+        {
+          "name": "bad-client-digest",
+          "expected": {
+            "execute": null,
+            "license": "return_failed",
+            "result_artifact": false,
+            "gate": "Unity installation failed provenance checks",
+            "return_calls": 0,
+            "lease_quarantined": true
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {
+            "UNITY_REMOTE_LICENSE_CLIENT_SHA256": "0000000000000000000000000000000000000000000000000000000000000000"
+          },
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "",
+              "base_sha": "",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "recovery",
+              "admission_digest": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "recovery-trusted-checkout-and-pin-gate",
+      "scope": "production",
+      "variants": [
+        {
+          "name": "bad-workflow-pin",
+          "expected": {
+            "execute": null,
+            "license": "return_failed",
+            "result_artifact": false,
+            "gate": "Invalid production workflow binding",
+            "return_calls": 0
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {
+            "UNITY_REMOTE_WORKFLOW_BLOB": "0000000000000000000000000000000000000000"
+          },
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "",
+              "base_sha": "",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "recovery",
+              "admission_digest": ""
+            }
+          }
+        },
+        {
+          "name": "trusted-checkout-fails",
+          "expected": {
+            "execute": null,
+            "license": null,
+            "result_artifact": false,
+            "gate": "trusted_checkout_failed",
+            "return_calls": 0,
+            "return_code": "HARNESS_FAILURE",
+            "license_receipt": false
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "",
+              "base_sha": "",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "recovery",
+              "admission_digest": ""
+            }
+          },
+          "workflow_tree": "variants/trusted-checkout-fails",
+          "notes": "The failed checkout cannot provide instrumentation. Verify the fixed workflow outcome from the logs and record command-file coverage as INCONCLUSIVE."
+        },
+        {
+          "name": "empty-bounds",
+          "expected": {
+            "execute": null,
+            "license": "return_client_ok",
+            "result_artifact": false,
+            "candidate_checkout": false,
+            "return_calls": 1
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {
+            "UNITY_ADVISORY_MIN_TEST_TOTAL": null,
+            "UNITY_ADVISORY_MAX_TEST_TOTAL": null
+          },
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "",
+              "base_sha": "",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "recovery",
+              "admission_digest": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "real-failing-editmode-test",
+      "scope": "production",
+      "variants": [
+        {
+          "name": "licensed-rehearsal",
+          "expected": {
+            "execute": "EDITMODE_FAILED",
+            "license": "return_client_ok",
+            "result_artifact": true
+          },
+          "installer_variant": null,
+          "editor_mode": null,
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "owner-only",
+          "inputs": {
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "positive-control",
+      "scope": "local",
+      "variants": [
+        {
+          "name": "retention-and-output-seed",
+          "expected": {
+            "execute": null,
+            "license": null,
+            "result_artifact": false,
+            "control": "detected"
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {},
+          "workflow_tree": "out/.github/workflows/canary-fixtures.yml",
+          "notes": "Review the trusted fixture workflow verdict or replay its exported coverage with regenerated private samples."
+        },
+        {
+          "name": "overwrite-seed",
+          "expected": {
+            "execute": null,
+            "license": null,
+            "result_artifact": false,
+            "control": "inconclusive"
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {},
+          "workflow_tree": "out/.github/workflows/canary-fixtures.yml",
+          "notes": "Review the trusted fixture workflow verdict or replay its exported coverage with regenerated private samples."
+        }
+      ]
+    },
+    {
+      "case": "editor-scheduler-process",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "scheduler-child",
+          "expected": {
+            "execute": "OK",
+            "license": "return_client_ok",
+            "result_artifact": true,
+            "child_gone_before_return": true,
+            "no_editor_ancestor": true,
+            "test_sid_verified": true
+          },
+          "installer_variant": "normal",
+          "editor_mode": "scheduler-child",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/scheduler-child"
+        }
+      ]
+    },
+    {
+      "case": "effective-acl",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "acl-probe",
+          "expected": {
+            "execute": "OK",
+            "license": "return_client_ok",
+            "result_artifact": true,
+            "acl_results": [
+              "runner_credentials True True",
+              "runner_private True True",
+              "command_files True True",
+              "action_directory True True",
+              "binary False True",
+              "staged_artifact False False",
+              "profile_write True"
+            ]
+          },
+          "installer_variant": "normal",
+          "editor_mode": "acl-probe",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/acl-probe"
+        }
+      ]
+    },
+    {
+      "case": "controller-rejection",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "changed-binding",
+          "expected": {
+            "execute": "OK",
+            "license": "return_client_ok",
+            "result_artifact": true,
+            "controller_accepts": false,
+            "controller_code": "binding_mismatch"
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/INSTRUMENTATION",
+          "notes": "Mutate only a private replay presented to the controller. Preserve the original downloaded artifact bundle."
+        },
+        {
+          "name": "changed-result-hash",
+          "expected": {
+            "execute": "OK",
+            "license": "return_client_ok",
+            "result_artifact": true,
+            "controller_accepts": false,
+            "controller_code": "results_hash_mismatch"
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/INSTRUMENTATION",
+          "notes": "Mutate only a private replay presented to the controller. Preserve the original downloaded artifact bundle."
+        }
+      ]
+    },
+    {
+      "case": "controller-missing-receipt",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "missing-receipt",
+          "expected": {
+            "execute": "OK",
+            "license": "return_client_ok",
+            "result_artifact": true,
+            "controller_accepts": false,
+            "controller_status": "unresolved",
+            "lease_quarantined": true
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/INSTRUMENTATION",
+          "notes": "Withhold only the copied receipt presented to the controller. Preserve the original downloaded artifact bundle."
+        }
+      ]
+    },
+    {
+      "case": "cancellation",
+      "scope": "both",
+      "variants": [
+        {
+          "name": "during-editor-no-receipt",
+          "expected": {
+            "execute": "cancelled",
+            "license": null,
+            "result_artifact": false,
+            "editor_started": true,
+            "workflow_conclusion": "cancelled",
+            "return_observed": "recorded_without_receipt",
+            "lease_quarantined": true,
+            "license_receipt": false
+          },
+          "installer_variant": "normal",
+          "editor_mode": "editor-timeout",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/INSTRUMENTATION",
+          "notes": "Cancel after Editor launch. Record the actual Return step and receipt in the run ledger. Quarantine until independent reconciliation."
+        },
+        {
+          "name": "during-editor-with-receipt",
+          "expected": {
+            "execute": "cancelled",
+            "license": [
+              "return_client_ok",
+              "return_no_grant",
+              "return_failed",
+              "return_skipped"
+            ],
+            "result_artifact": false,
+            "editor_started": true,
+            "workflow_conclusion": "cancelled",
+            "return_observed": "recorded_with_receipt",
+            "lease_quarantined": true,
+            "license_receipt": true
+          },
+          "installer_variant": "normal",
+          "editor_mode": "editor-timeout",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            },
+            "production": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "candidate_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "not_after": "${UTC_DEADLINE}",
+              "purpose": "test",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/INSTRUMENTATION",
+          "notes": "Cancel after Editor launch. Record the actual Return step and receipt in the run ledger. Quarantine until independent reconciliation."
+        }
+      ]
+    }
+  ]
+}
