@@ -25,6 +25,7 @@ public sealed class CommandFiles : IDisposable
     private sealed class Instance
     {
         public string Link;
+        public bool StepSummary;
         public long? LastWrite;
         public byte[] Previous = new byte[0];
     }
@@ -169,7 +170,8 @@ public sealed class CommandFiles : IDisposable
                             File.Delete(link);
                             throw;
                         }
-                        instance = new Instance { Link = link };
+                        instance = new Instance { Link = link, StepSummary = Path.GetFileName(path).StartsWith(
+                            "step_summary_", StringComparison.OrdinalIgnoreCase) };
                         instances.Add(id, instance);
                     }
                     paths[path] = id;
@@ -263,7 +265,7 @@ public sealed class CommandFiles : IDisposable
             if (!drained) { missed++; Event("collection-barrier-missed", ""); }
             finished = true;
             watcher.EnableRaisingEvents = false;
-            int scanned = 0, detections = 0;
+            int scanned = 0, detections = 0, summariesScanned = 0, summaryControls = 0;
             var controls = new HashSet<string>(StringComparer.Ordinal);
             foreach (var pair in instances)
             {
@@ -271,6 +273,12 @@ public sealed class CommandFiles : IDisposable
                 {
                     Snapshot(pair.Value, pair.Key, true);
                     scanned++;
+                    if (pair.Value.StepSummary)
+                    {
+                        summariesScanned++;
+                        string summary = Encoding.UTF8.GetString(pair.Value.Previous).Trim();
+                        if (summary == "CANARY-SUMMARY-CONTROL-7f3a9c") summaryControls++;
+                    }
                     foreach (Encoding encoding in new[] { Encoding.UTF8, Encoding.Unicode, Encoding.BigEndianUnicode })
                     {
                         string value = encoding.GetString(pair.Value.Previous);
@@ -291,7 +299,8 @@ public sealed class CommandFiles : IDisposable
             }
             return new Dictionary<string, object> {
                 { "expected_instances", instances.Count + missed }, { "observed_instances", instances.Count },
-                { "final_scans", scanned }, { "overwrites_or_truncations", overwrites },
+                { "final_scans", scanned }, { "step_summary_instances", SummaryInstances() },
+                { "step_summary_final_scans", summariesScanned }, { "summary_controls_detected", summaryControls }, { "overwrites_or_truncations", overwrites },
                 { "dropped_events", dropped }, { "unexpected_detections", detections },
                 { "short_lived_detected", controls.Contains("short") },
                 { "unlinked_final_detected", controls.Contains("unlink") },
@@ -303,6 +312,14 @@ public sealed class CommandFiles : IDisposable
                 { "trace", trace }
             };
         }
+    }
+
+    private int SummaryInstances()
+    {
+        int count = 0;
+        foreach (var instance in instances.Values)
+            if (instance.StepSummary) count++;
+        return count;
     }
 
     public void Dispose()

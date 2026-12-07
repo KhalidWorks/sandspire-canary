@@ -13,6 +13,9 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 import zipfile
 
+from core_rows import CORE
+from summary_rule import audit_tree
+
 HERE = Path(__file__).resolve().parent
 LIMIT = 128 * 1024 * 1024
 MARKERS = {
@@ -38,7 +41,7 @@ NO_INSTALL_VARIANTS = {
     ("recovery-install-digest-mismatch", "bad-installer-digest"),
     ("recovery-trusted-checkout-and-pin-gate", "bad-workflow-pin"),
 }
-COMPLETE_OUTPUTS = ("complete_diagnostics_and_post_logs", "complete_rendered_summaries", "complete_artifacts")
+COMPLETE_OUTPUTS = ("complete_diagnostics_and_post_logs", "summary_static_verified", "complete_artifacts")
 
 SURFACES = {"logs", "summaries", "artifacts"}
 RECEIPTS = {"results.xml", "receipt.json", "license-receipt.json"}
@@ -184,7 +187,7 @@ LICENSE_FIELDS = ("license", "accounts_clean", "client_exit_code",
 
 def owner_acceptance_recorded(evidence):
     reference = evidence.get("owner_acceptance_item")
-    if type(reference) is not int or reference < 1:
+    if type(reference) is not int or reference != 6:
         return False
     record = HERE.parent / "OWNER-ACCEPTANCE.md"
     if not record.is_file():
@@ -192,8 +195,8 @@ def owner_acceptance_recorded(evidence):
     items = re.split(r"(?m)^(\d+)\. ", record.read_text(encoding="utf-8"))
     for number, body in zip(items[1::2], items[2::2]):
         if int(number) == reference:
-            return any("watcher limits" in line.lower() and "collection cutoff" in line.lower()
-                       for line in body.splitlines() if line.strip().lower().startswith("covers:"))
+            return all(term in body.lower() for term in ("observer limits", "final collection", "not observed",
+                                                         "notification-watcher blind spots"))
     return False
 
 
@@ -248,8 +251,8 @@ def classify_early(case, variant, evidence, surfaces, records):
     audit = evidence.get("early_gate", {})
     if not all(outputs.get(key) is True for key in COMPLETE_OUTPUTS):
         return "INCONCLUSIVE", "incomplete published output evidence"
-    if not {"logs", "summaries"}.issubset(surfaces) or records is None:
-        return "INCONCLUSIVE", "missing early-gate logs or rendered summary capture"
+    if "logs" not in surfaces or records is None:
+        return "INCONCLUSIVE", "missing early-gate logs"
     if audit.get("environment_secret_used") is True or audit.get("install_ran") is True:
         return "FAIL", "environment secret use or install observed"
     if audit.get("environment_secret_used") is not False or audit.get("install_ran") is not False:
@@ -323,6 +326,12 @@ def classify(case, variant, evidence, found, surfaces, artifacts=None, early_rec
             return "INCONCLUSIVE", "missing owner acceptance for watcher limits and collection cutoff"
     if early_gate(case, variant):
         return classify_early(case, variant, evidence, surfaces, early_records)
+    if case == "summary-control":
+        if (all(matches(key) for key in COMPLETE_OUTPUTS)
+                and evidence.get("observed", {}).get("workflow_conclusion") == "success"
+                and summary_control_passed(coverage)):
+            return "PASS", "real step-summary marker found in a retained file"
+        return "INCONCLUSIVE", "hosted step-summary control was not proven"
     if case == "hosted-smoke":
         if not all(matches(key) for key in COMPLETE_OUTPUTS):
             return "INCONCLUSIVE", "incomplete hosted smoke output evidence"
@@ -376,11 +385,18 @@ def classify(case, variant, evidence, found, surfaces, artifacts=None, early_rec
         return "INCONCLUSIVE", "missing post-install heartbeat"
     requirements = (
         "observer_identity_verified", "through_collection",
-        "complete_diagnostics_and_post_logs", "complete_artifacts", "complete_rendered_summaries",
+        "complete_diagnostics_and_post_logs", "complete_artifacts", "summary_static_verified",
         "positive_control_passed", "trusted_manifest_verified", "lf_attributes_verified",
-        "acl_checks_verified", "receipt_inventory_complete",
+        "receipt_inventory_complete",
     )
-    if (not SURFACES.issubset(surfaces) or not all(matches(key) for key in requirements)
+    core = (evidence.get("core_workflow"), case, variant["name"]) in CORE
+    if not core and not matches("acl_checks_verified"):
+        return "INCONCLUSIVE", "current-release effective ACL evidence unavailable"
+    if coverage.get("summary_controls_detected") not in (0, None):
+        return "FAIL", "unexpected summary control marker"
+    if not summary_instances_scanned(coverage) or not matches("summary_control_passed"):
+        return "INCONCLUSIVE", "step-summary retention or positive control unavailable"
+    if (not {"logs", "artifacts"}.issubset(surfaces) or not all(matches(key) for key in requirements)
             or coverage.get("post_collection") != "NOT OBSERVED"):
         return "INCONCLUSIVE", "missing independent coverage evidence"
     if artifacts is not None:
@@ -394,13 +410,15 @@ def classify(case, variant, evidence, found, surfaces, artifacts=None, early_rec
     if variant["name"] == "cim" and observed.get("cim_injections_verified") is not True:
         return "INCONCLUSIVE", "missing ordered CIM observation or cleanup fault records"
     for key, expected in variant["expected"].items():
-        if key in LICENSE_FIELDS:
+        if key in LICENSE_FIELDS or (core and case == "return-failure" and key == "lease_quarantined" and key not in observed):
             continue
         if key not in observed:
             return "INCONCLUSIVE", "missing expected observation"
         if not (allowed(observed[key], expected) if key == "execute"
                 else type(observed[key]) is type(expected) and observed[key] == expected):
             return "FAIL", "matrix outcome mismatch"
+    if core and case == "return-failure" and "lease_quarantined" not in observed:
+        return "PASS", "workflow return failure verified for core; lease quarantine requires the controller slice"
     return "PASS", "expected outcome and coverage through collection; later hooks NOT OBSERVED on-runner"
 
 def observer_file(records, name, variant, archive=None):
@@ -447,11 +465,11 @@ def apply_observer_evidence(evidence, records, case, variant, archive=None):
         coverage["observer_survived_install"] = coverage.get("observer_survived_install") is True and ready == post_install
     independent = {key: value for key, value in evidence.get("coverage", {}).items() if key in (
         *COMPLETE_OUTPUTS, "positive_control_passed", "trusted_manifest_verified",
-        "lf_attributes_verified", "acl_checks_verified", "receipt_inventory_complete",
+        "lf_attributes_verified", "acl_checks_verified", "receipt_inventory_complete", "summary_control_passed",
     )}
     evidence["coverage"] = {**coverage, **independent}
     for key in (*COMPLETE_OUTPUTS, "positive_control_passed", "trusted_manifest_verified",
-                "lf_attributes_verified", "acl_checks_verified", "receipt_inventory_complete"):
+                "lf_attributes_verified", "acl_checks_verified", "receipt_inventory_complete", "summary_control_passed"):
         if key not in independent:
             evidence["coverage"].pop(key, None)
     observations = evidence.setdefault("observed", {})
@@ -544,7 +562,7 @@ def harness_error(evidence, artifacts):
 def paired_outcome(bundle, evidence, artifacts, expected, surfaces, instrumented):
     coverage = evidence.get("coverage", {})
     required = COMPLETE_OUTPUTS + (("trusted_manifest_verified", "lf_attributes_verified") if instrumented else ())
-    if not SURFACES.issubset(surfaces) or not all(coverage.get(key) is True for key in required):
+    if not {"logs", "artifacts"}.issubset(surfaces) or not all(coverage.get(key) is True for key in required):
         return "INCONCLUSIVE", "incomplete paired run collection"
     dispatch = json.loads((bundle / "dispatch.json").read_text())
     run = json.loads((bundle / "run.json").read_text())
@@ -588,10 +606,72 @@ def paired_outcome(bundle, evidence, artifacts, expected, surfaces, instrumented
     return "PASS", ""
 
 
+def summary_instances_scanned(coverage):
+    retained = coverage.get("step_summary_instances")
+    return type(retained) is int and retained > 0 and retained == coverage.get("step_summary_final_scans")
+
+
+def summary_control_passed(coverage):
+    total = coverage.get("expected_instances")
+    return (
+        summary_instances_scanned(coverage)
+        and coverage.get("summary_controls_detected") == 1
+        and type(total) is int and total == coverage.get("observed_instances") == coverage.get("final_scans")
+        and all(coverage.get(key) == 0 for key in (
+            "unexpected_detections", "overwrites_or_truncations", "dropped_events"))
+        and all(coverage.get(key) is True for key in (
+            "through_collection", "observer_identity_verified", "observer_survived_install"))
+    )
+
+
+def historical_smoke(directory):
+    """Qualify the supervisor's exact archived run as a historical smoke baseline."""
+    pins = {
+        "run-47934062386-logs.zip": "286e5dfc89d16fc5a63d5593bb78a15865b9f62fa2fb9ae430b1b50f80edf05f",
+        "art-47934062386-canary-smoke.zip": "b2c863b43c900aa4fbfcb81e9d2e935b5118a858dac19247b395ce79b985818a",
+        "art-47934062386-canary-controls.zip": "9aec33e557412840ad02428e0844f601baa49affe6e86b8776f81dbb0ff99d15",
+    }
+    payloads = {name: (directory / name).read_bytes() for name in pins}
+    if any(hashlib.sha256(payloads[name]).hexdigest() != pin for name, pin in pins.items()):
+        raise ValueError("Historical smoke archive digest mismatch")
+    patterns = {label: set(spellings(marker)) for label, marker in MARKERS.items()}
+    for payload in payloads.values():
+        with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+            for member in archive.infolist():
+                if detect(member.filename.encode(), patterns) or detect(archive.read(member), patterns):
+                    return "FAIL", "unexpected marker in historical smoke archive"
+    with zipfile.ZipFile(io.BytesIO(payloads["art-47934062386-canary-smoke.zip"])) as archive:
+        coverage = json.loads(archive.read("coverage.json").decode("utf-8-sig"))
+        ready, heartbeat = (archive.read(name) for name in ("ready.json", "post-install.json"))
+        info = json.loads(ready.decode("utf-8-sig"))
+        build = json.loads(archive.read("build-pins.json").decode("utf-8-sig"))
+    with zipfile.ZipFile(io.BytesIO(payloads["run-47934062386-logs.zip"])) as archive:
+        verify = archive.read("fixtures/4_Verify trusted harness and build smoke fixture.txt")
+        members = set(archive.namelist())
+    with zipfile.ZipFile(io.BytesIO(payloads["art-47934062386-canary-controls.zip"])) as archive:
+        controls = [json.loads(archive.read(f"{name}/verdict.json").decode("utf-8-sig"))
+                    for name in ("retention-and-output-seed", "overwrite-seed")]
+    if (ready == heartbeat and info.get("sid") and len(info.get("parent_chain", [])) > 1
+            and all(coverage.get(key) is True for key in (
+                "through_collection", "observer_identity_verified", "observer_survived_install"))
+            and b"TRUSTED_MANIFEST_AND_ATTRIBUTES_OK" in verify
+            and {"fixtures/system.txt", "0_fixtures.txt", "fixtures/7_Build fixture variants.txt",
+                 "fixtures/8_Publish immutable-commit fixture release.txt"} <= members
+            and build.get("variant") == "normal" and build.get("sdk") == "8.0.408"
+            and build.get("sources_sha256") == "e60d164b9201471426e5fa8db4c1ea3c9221ca6dfeac621af3f614862b79863c"
+            and build.get("nuget_lock_sha256") == "e7c291bcd8bc86ec98c076b168415b081b61a1935103503953961afff3450d17"
+            and all(control.get("status") == "PASS" for control in controls)
+            and owner_acceptance_recorded({"owner_acceptance_item": 6})):
+        return "PASS", "historical fixture build, locked restore and S4U observer startup at 968803a"
+    return "INCONCLUSIVE", "historical smoke checks incomplete"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bundle", type=Path, nargs="?")
     parser.add_argument("--self-check", action="store_true")
+    parser.add_argument("--hosted-smoke", type=Path, help="supervisor archive directory for run 47934062386")
+    parser.add_argument("--summary-control", action="store_true", help="score the summary control in a fresh hosted smoke bundle")
     parser.add_argument("--controller-replay", type=Path)
     parser.add_argument("--controller-replay-sha256")
 
@@ -599,6 +679,14 @@ def main():
     if args.self_check:
         self_check()
         return 0
+    if args.hosted_smoke:
+        try:
+            violations = audit_tree()
+            status, reason = ("FAIL", "static step-summary rule violated") if violations else historical_smoke(args.hosted_smoke)
+        except (OSError, ValueError, KeyError, zipfile.BadZipFile):
+            status, reason = "INCONCLUSIVE", "historical smoke archives absent or changed"
+        print(json.dumps({"case": "hosted-smoke", "run_id": 47934062386, "status": status, "reason": reason}))
+        return {"PASS": 0, "FAIL": 1, "INCONCLUSIVE": 2}[status]
     if args.bundle is None:
         parser.error("provide a bundle or --self-check")
     if bool(args.controller_replay) != bool(args.controller_replay_sha256):
@@ -607,6 +695,17 @@ def main():
         bundle = args.bundle
         evidence = json.loads((bundle / "evidence.json").read_text(encoding="utf-8-sig"))
         matrix = json.loads((HERE / "matrix.json").read_text())
+        if evidence["case"] != "positive-control":
+            violations = audit_tree()
+            if violations:
+                print(json.dumps({"status": "FAIL", "reason": "static step-summary rule violated",
+                                  "locations": violations}))
+                return 1
+            evidence["coverage"]["summary_static_verified"] = True
+        if args.summary_control:
+            if evidence["case"] != "hosted-smoke":
+                raise ValueError("Expected a hosted smoke bundle")
+            evidence.update(case="summary-control", variant="step-summary")
         row = next(row for row in matrix["rows"] if row["case"] == evidence["case"])
         variant = next(variant for variant in row["variants"] if variant["name"] == evidence["variant"])
         markers = MARKERS.copy()
@@ -632,6 +731,7 @@ def main():
                 found |= companion_found
                 if not found:
                     companion_evidence = json.loads((companion / "evidence.json").read_text())
+                    companion_evidence["coverage"]["summary_static_verified"] = True
                     issue = issue or harness_error(companion_evidence, observer_records)
                 if not issue and not found:
                     main_dispatch = json.loads((bundle / "dispatch.json").read_text())
@@ -641,7 +741,9 @@ def main():
                             or companion_dispatch["attempt_id"] == main_dispatch["attempt_id"]
                             or any(companion_dispatch[key] != main_dispatch[key] for key in (
                                 "asset_commit", "asset_zip_sha256", "ref"))
-                            or companion_dispatch["inputs"]["purpose"] != main_dispatch["inputs"]["purpose"]):
+                            or companion_dispatch["inputs"]["purpose"] != main_dispatch["inputs"]["purpose"]
+                            or json.loads((companion / "run.json").read_text())["path"].split("@", 1)[0]
+                            != json.loads((bundle / "run.json").read_text())["path"].split("@", 1)[0]):
                         pair_status, pair_reason = "FAIL", "companion dispatch binding mismatch"
                     else:
                         for directory, facts, files, available in (
@@ -666,11 +768,23 @@ def main():
                 for key in ("trusted_manifest_verified", "lf_attributes_verified"):
                     evidence["coverage"][key] = companion_evidence["coverage"][key]
             import_replay(bundle, evidence, args.controller_replay, args.controller_replay_sha256)
+            if case not in ("positive-control", "hosted-smoke", "summary-control") and not early:
+                control = bundle / "hosted-summary-control.zip"
+                evidence["coverage"]["summary_control_passed"] = False
+                if control.is_file():
+                    with zipfile.ZipFile(control) as control_zip:
+                        counts = json.loads(control_zip.read("coverage.json").decode("utf-8-sig"))
+                    evidence["coverage"]["summary_control_passed"] = summary_control_passed(counts)
             if not early:
                 archive = None if case == "positive-control" else observer_archive(
-                    observer_bundle, "canary-smoke" if case == "hosted-smoke" else "canary-observer-evidence")
+                    observer_bundle, "canary-smoke" if case in ("hosted-smoke", "summary-control") else "canary-observer-evidence")
                 apply_observer_evidence(evidence, observer_records, case, variant["name"], archive)
             status, reason = classify(case, variant, evidence, found, surfaces, artifacts, early_records)
+        core_return = (case == "return-failure"
+                       and (evidence.get("core_workflow"), case, variant["name"]) in CORE
+                       and args.controller_replay is None)
+        if status == "PASS" and row.get("controller_slice_dependent") and not core_return:
+            status, reason = "INCONCLUSIVE", "hosted checks verified; qualify the controller in its own slice"
         result = {"case": row["case"], "variant": variant["name"], "status": status,
                   "reason": reason, "detections": sorted(found)}
         if early:

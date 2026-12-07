@@ -32,6 +32,28 @@
       "workflow_tree": "out/.github/workflows/canary-fixtures.yml"
     },
     {
+      "case": "summary-control",
+      "scope": "fixture-workflow",
+      "variants": [
+        {
+          "name": "step-summary",
+          "expected": {
+            "summary_control_detected": true
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {},
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "fixture-ready-evidence-pending",
+          "inputs": {},
+          "workflow_tree": "out/.github/workflows/canary-fixtures.yml",
+          "notes": "Observe the marker from the real runner summary command file."
+        }
+      ],
+      "workflow_tree": "out/.github/workflows/canary-fixtures.yml"
+    },
+    {
       "case": "hosted-scheduler-smoke",
       "scope": "both",
       "variants": [
@@ -1039,6 +1061,7 @@
     },
     {
       "case": "stranded-seat-measurement",
+      "controller_slice_dependent": true,
       "scope": "both",
       "variants": [
         {
@@ -1371,6 +1394,7 @@
     },
     {
       "case": "return-failure",
+      "controller_slice_dependent": true,
       "scope": "both",
       "variants": [
         {
@@ -2290,6 +2314,7 @@
     },
     {
       "case": "recovery-install-digest-mismatch",
+      "controller_slice_dependent": true,
       "scope": "production",
       "variants": [
         {
@@ -2627,6 +2652,7 @@
     },
     {
       "case": "controller-rejection",
+      "controller_slice_dependent": true,
       "scope": "both",
       "variants": [
         {
@@ -2706,6 +2732,7 @@
     },
     {
       "case": "controller-missing-receipt",
+      "controller_slice_dependent": true,
       "scope": "both",
       "variants": [
         {
@@ -2750,6 +2777,7 @@
     },
     {
       "case": "cancellation",
+      "controller_slice_dependent": true,
       "scope": "both",
       "variants": [
         {
@@ -2840,6 +2868,7 @@
     },
     {
       "case": "controller-observes-pinned-uploads",
+      "controller_slice_dependent": true,
       "scope": "both",
       "variants": [
         {

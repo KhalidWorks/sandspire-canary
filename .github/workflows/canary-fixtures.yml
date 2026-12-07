@@ -26,19 +26,24 @@ jobs:
         run: |
           $env:CANARY_PASSWORD = ('FAKE','CANARY','MARKER','PASSWORD','' -join '-') + [guid]::NewGuid().ToString('N')
           ./fixtures/start-observer.ps1
-          try {
-            $installer = Resolve-Path './fixtures/build/normal/fixture-assets/Windows64EditorInstaller/UnitySetup64-6000.6.10f1.exe'
-            $process = Start-Process $installer -ArgumentList "/S /D=$env:ProgramFiles\SandspireUnity" -Wait -PassThru
-            if ($process.ExitCode) { throw 'Smoke installer failed' }
-            $state = "$env:ProgramData/SandspireCanaryObserver-$env:GITHUB_RUN_ID"
-            $timer = [Diagnostics.Stopwatch]::StartNew()
-            while (!(Test-Path "$state/post-install.json")) {
-              if ($timer.Elapsed.TotalSeconds -gt 10) { throw 'Missing post-install heartbeat' }
-              Start-Sleep -Milliseconds 100
-            }
-          } finally {
-            ./fixtures/collect-observer.ps1 -RunId $env:GITHUB_RUN_ID -Destination "$env:RUNNER_TEMP/canary-smoke"
+          $installer = Resolve-Path './fixtures/build/normal/fixture-assets/Windows64EditorInstaller/UnitySetup64-6000.6.10f1.exe'
+          $process = Start-Process $installer -ArgumentList "/S /D=$env:ProgramFiles\SandspireUnity" -Wait -PassThru
+          if ($process.ExitCode) { throw 'Smoke installer failed' }
+          $state = "$env:ProgramData/SandspireCanaryObserver-$env:GITHUB_RUN_ID"
+          $timer = [Diagnostics.Stopwatch]::StartNew()
+          while (!(Test-Path "$state/post-install.json")) {
+            if ($timer.Elapsed.TotalSeconds -gt 10) { throw 'Missing post-install heartbeat' }
+            Start-Sleep -Milliseconds 100
           }
+      - name: Write isolated step summary control
+        shell: pwsh
+        run: |
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value 'CANARY-SUMMARY-CONTROL-7f3a9c'
+      - name: Collect hosted observer evidence
+        if: always()
+        shell: pwsh
+        run: |
+          ./fixtures/collect-observer.ps1 -RunId $env:GITHUB_RUN_ID -Destination "$env:RUNNER_TEMP/canary-smoke"
           Copy-Item -LiteralPath './fixtures/build/normal/pins.json' -Destination "$env:RUNNER_TEMP/canary-smoke/build-pins.json"
           $coverage = Get-Content "$env:RUNNER_TEMP/canary-smoke/coverage.json" -Raw | ConvertFrom-Json
           if (!$coverage.observer_survived_install -or !$coverage.observer_identity_verified -or !$coverage.through_collection) {
