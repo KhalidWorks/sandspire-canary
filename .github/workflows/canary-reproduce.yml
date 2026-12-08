@@ -1,0 +1,32 @@
+name: Canary fixture reproduction
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reproduce:
+    if: github.repository == 'KhalidWorks/sandspire-canary' && github.repository_id == '1487573966'
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: eea1cfb3392e8c11e5154449c44fe72cbc54b6e7
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          global-json-file: fixtures/global.json
+      - name: Verify and rebuild the exact fixture source
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne 'eea1cfb3392e8c11e5154449c44fe72cbc54b6e7') {
+            throw 'Unexpected fixture source'
+          }
+          ./fixtures/verify-trusted.ps1 -Trusted . -Manifest ./fixtures/HARNESS.sha256
+          foreach ($variant in 'normal','ACTIVATE_FAIL_GRANT','ACTIVATE_HANG_GRANT','ACTIVATE_HANG_EMPTY','RETURN_FAIL','RETURN_KEEP','RETURN_HANG','QUERY_BAD','QUERY_HANG','ACTIVATION_JUNCTION') {
+            ./fixtures/build.ps1 -Variant $variant
+          }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: canary-reproduced-pins
+          path: fixtures/build/*/pins.json
+          if-no-files-found: error
