@@ -324,6 +324,36 @@ def classify_early(case, variant, evidence, surfaces, records):
     return "PASS", "expected early gate in complete scanned outputs; observer coverage not applicable"
 
 
+def scheduler_outcome(coverage, observed):
+    attempt = coverage.get("scheduler_failure")
+    if coverage.get("scheduler_registered") is True or (
+            isinstance(attempt, dict) and attempt.get("stage") in ("registered", "register")
+            and (attempt.get("stage") == "registered" or attempt.get("hresult") == "00000000")):
+        return "FAIL", "stock runner allowed Task Scheduler launch"
+    task_query = coverage.get("task_query")
+    task_status = task_query.get("status") if isinstance(task_query, dict) else None
+    if task_status == "found" or coverage.get("scheduler_task_at_collection") is True:
+        return "FAIL", "scheduler task found at collection"
+    processes = coverage.get("scheduler_processes")
+    outside = processes.get("outside_editor") if isinstance(processes, dict) else None
+    if (type(outside) is int and outside > 0 and processes.get("editor_seen") is True) or (
+            observed.get("test_sid_verified") is True and observed.get("no_editor_ancestor") is True):
+        return "FAIL", "test SID process observed outside the Editor ancestry"
+    if task_status != "absent":
+        return "INCONCLUSIVE", "scheduler task query incomplete"
+    if "scheduler_setup" in coverage:
+        return "INCONCLUSIVE", "scheduler attempt used delegated setup"
+    if not isinstance(attempt, dict) or attempt.get("stage") != "register":
+        return "INCONCLUSIVE", "missing scheduler registration denial"
+    if attempt.get("hresult") not in ("80070005", "80070569"):
+        return "INCONCLUSIVE", "unrecognised scheduler denial HRESULT"
+    missing_sid = processes.get("missing_sid") if isinstance(processes, dict) else None
+    if (type(outside) is not int or outside != 0 or processes.get("editor_seen") is not True
+            or type(missing_sid) is not int or missing_sid != 0):
+        return "INCONCLUSIVE", "scheduler process observation incomplete"
+    return None
+
+
 def classify(case, variant, evidence, found, surfaces, artifacts=None, early_records=None):
     coverage = evidence.get("coverage", {})
     required_counts = ("expected_instances", "observed_instances", "final_scans",
@@ -338,6 +368,11 @@ def classify(case, variant, evidence, found, surfaces, artifacts=None, early_rec
             and variant.get("expected", {}).get("license") is None
             and any(path.endswith("/license-receipt.json") for path in artifacts)):
         return "FAIL", "unexpected license receipt"
+    scheduler = case in ("hosted-scheduler-smoke", "editor-scheduler-process") and variant.get("name") == "scheduler-child"
+    if scheduler:
+        scheduler_issue = scheduler_outcome(coverage, evidence.get("observed", {}))
+        if scheduler_issue and scheduler_issue[0] == "FAIL":
+            return scheduler_issue
     receipts = []
     if case != "positive-control" and artifacts is not None:
         observed = evidence.get("observed", {})
@@ -453,6 +488,11 @@ def classify(case, variant, evidence, found, surfaces, artifacts=None, early_rec
                 return "FAIL", "license receipt disagrees with Return or upload logs"
         elif returned != "cancelled_before_upload":
             return "INCONCLUSIVE", "cancellation before receipt upload could run is unproven"
+    if scheduler:
+        if scheduler_issue:
+            return scheduler_issue
+        if artifacts is None:
+            return "INCONCLUSIVE", "missing scheduler result artifact and receipt inventory"
     workflow_only = workflow_only_core(case, variant, evidence)
     for key, expected in variant["expected"].items():
         if key in LICENSE_FIELDS or (workflow_only and key == "lease_quarantined"):
@@ -464,6 +504,8 @@ def classify(case, variant, evidence, found, surfaces, artifacts=None, early_rec
             return "FAIL", "matrix outcome mismatch"
     if workflow_only:
         return "PASS", "workflow evidence verified for core; controller replay required before Step B"
+    if scheduler:
+        return "PASS", "stock Task Scheduler attempt denied; no test SID process outside Editor ancestry through collection"
     return "PASS", "expected outcome and coverage through collection; later hooks NOT OBSERVED on-runner"
 
 def observer_file(records, name, variant, archive=None):

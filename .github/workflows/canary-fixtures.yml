@@ -13,6 +13,11 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Check scheduler observer PowerShell
+        shell: powershell
+        run: |
+          ./testdata/check-scheduler-observer.ps1 -Observer ./fixtures/observer.ps1
+          ./testdata/check-scheduler-ancestry.ps1 -Observer ./fixtures/observer.ps1
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
         with:
           global-json-file: fixtures/global.json

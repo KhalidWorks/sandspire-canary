@@ -17,7 +17,7 @@ try {
         $seen[$path] = $true
     }
     foreach ($source in @('Fixture.csproj','packages.lock.json','global.json','build.ps1','Editor.cs','Client.cs','Installer.cs',
-                          'SchedulerBatchRight.cs','SchedulerResult.cs')) {
+                          'SchedulerResult.cs')) {
         if (!$seen.ContainsKey($source)) { throw "Missing fixture source: $source" }
     }
     $version = (dotnet --version).Trim()

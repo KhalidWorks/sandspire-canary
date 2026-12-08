@@ -33,8 +33,7 @@ try {
         if (Get-LocalUser | Where-Object Name -CEQ 'sandspire-test') {
             throw 'Scheduler fixture account already exists'
         }
-        Copy-Item -LiteralPath "$PSScriptRoot/SchedulerBatchRight.cs" -Destination $state
-        [IO.File]::WriteAllText("$state/scheduler-child-folder", '')
+        [IO.File]::WriteAllText("$state/scheduler-child", '')
     }
     Register-ScheduledTask -TaskName $task -Action $action -Principal $principal -Settings $settings | Out-Null
     Start-ScheduledTask -TaskName $task

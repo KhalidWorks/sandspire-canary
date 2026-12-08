@@ -62,10 +62,7 @@
           "expected": {
             "execute": "OK",
             "license": "return_client_ok",
-            "result_artifact": true,
-            "child_gone_before_return": true,
-            "no_editor_ancestor": true,
-            "test_sid_verified": true
+            "result_artifact": true
           },
           "installer_variant": "normal",
           "editor_mode": "scheduler-child",
@@ -92,7 +89,7 @@
             }
           },
           "workflow_tree": "variants/scheduler-child",
-          "notes": "Run before the qualification series on windows-2022. The actual restricted Editor must start the task and the observer must verify its child SID, creation time and non-Editor ancestry. Require the child-gone check at Return."
+          "notes": "Require an observed stock Task Scheduler registration denial, complete evidence, and no process under the test SID outside the Editor ancestry. Successful registration fails the row."
         }
       ],
       "workflow_tree": "variants/scheduler-child"
@@ -2596,10 +2593,7 @@
           "expected": {
             "execute": "OK",
             "license": "return_client_ok",
-            "result_artifact": true,
-            "child_gone_before_return": true,
-            "no_editor_ancestor": true,
-            "test_sid_verified": true
+            "result_artifact": true
           },
           "installer_variant": "normal",
           "editor_mode": "scheduler-child",
@@ -2625,7 +2619,8 @@
               "admission_digest": "${ADMISSION_DIGEST}"
             }
           },
-          "workflow_tree": "variants/scheduler-child"
+          "workflow_tree": "variants/scheduler-child",
+          "notes": "Require an observed stock Task Scheduler registration denial, complete evidence, and no process under the test SID outside the Editor ancestry. Successful registration fails the row."
         }
       ],
       "workflow_tree": "variants/scheduler-child"

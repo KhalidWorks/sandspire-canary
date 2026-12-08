@@ -65,44 +65,46 @@ function Read-FixtureFile([string] $Name) {
     }
 }
 
-$schedulerChild = Test-Path -LiteralPath "$State/scheduler-child-folder"
-$schedulerSetup = $null
-$schedulerLookupError = $null
-
-function Grant-SchedulerFixture([string] $Sid) {
-    $stage = 'batch-compile'
-    try {
-        Add-Type -Path "$State/SchedulerBatchRight.cs"
-        $stage = 'batch-grant'
-        # Journal the exact SID before touching LSA. Only this observer can write the journal.
-        [IO.File]::WriteAllText("$State/scheduler-child-sid.txt", $Sid)
-        $status = [SchedulerBatchRight]::Set($Sid, $true)
-        if ($status -ne 0) { return @{ stage = $stage; win32 = $status } }
-        $stage = 'folder-connect'
-        $scheduler = New-Object -ComObject 'Schedule.Service'
-        $scheduler.Connect()
-        $stage = 'folder-create'
-        $name = "SandspireCanaryEditor-$runId"
-        # Folder read/write/execute; task read/execute inherit without task write.
-        $acl = "D:P(A;OICI;GA;;;SY)(A;OICI;GA;;;BA)(A;;GW;;;$Sid)(A;OICI;GRGX;;;$Sid)"
-        $null = $scheduler.GetFolder('\').CreateFolder($name, $acl)
-        return @{ stage = 'ready'; win32 = 0 }
-    } catch {
-        return @{ stage = $stage; hresult = $_.Exception.GetBaseException().HResult.ToString('X8') }
+$schedulerChild = Test-Path -LiteralPath "$State/scheduler-child"
+$processTrace = 'CanarySchedulerProcessStart'
+function Get-SchedulerProcessEvidence {
+    $editor = Read-FixtureFile 'canary-scheduler-editor.txt'
+    if ($editor -cnotmatch '\A([1-9][0-9]*) (S-1-5-[0-9-]+)\z') { return }
+    $editorId = [uint32]$Matches[1]
+    $editorSid = $Matches[2]
+    $editorSeen = $false
+    $outsideEditor = 0
+    $missingSid = 0
+    $editorTree = @{}
+    $events = @(Get-Event -SourceIdentifier $processTrace -ErrorAction SilentlyContinue |
+        Sort-Object { [uint64]$_.SourceEventArgs.NewEvent.TIME_CREATED })
+    foreach ($event in $events) {
+        $start = $event.SourceEventArgs.NewEvent
+        $id = [uint32]$start.ProcessID
+        $parentId = [uint32]$start.ParentProcessID
+        $sid = if ($start.Sid) { [Security.Principal.SecurityIdentifier]::new([byte[]]$start.Sid, 0).Value }
+        if (!$sid) { $missingSid++ }
+        if (!$editorSeen -and $id -eq $editorId -and $sid -ceq $editorSid -and
+            $start.ProcessName -ieq 'Unity.exe') {
+            $editorSeen = $true
+            $editorTree[$id] = $true
+            continue
+        }
+        $descendant = $editorTree[$parentId] -eq $true
+        $editorTree[$id] = $descendant
+        if ($sid -ceq $editorSid -and !$descendant) { $outsideEditor++ }
     }
+    # Without the Editor event, the trace cannot establish outside ancestry.
+    if (!$editorSeen) { $outsideEditor = 0 }
+    return @{ editor_seen = $editorSeen; outside_editor = $outsideEditor; missing_sid = $missingSid }
 }
 
 try {
+    if ($schedulerChild) {
+        $null = Register-WmiEvent -Class Win32_ProcessStartTrace -SourceIdentifier $processTrace
+    }
     Record 'ready' $identity
     while (!(Test-Path -LiteralPath "$State/collect") -and $limit.Elapsed.TotalMinutes -lt 35) {
-        if ($schedulerChild -and !$schedulerSetup) {
-            try {
-                $account = Get-LocalUser | Where-Object Name -CEQ 'sandspire-test'
-                if ($account) { $schedulerSetup = Grant-SchedulerFixture $account.Sid.Value }
-            } catch {
-                $schedulerLookupError = @{ stage = 'account-lookup'; hresult = $_.Exception.GetBaseException().HResult.ToString('X8') }
-            }
-        }
         if (!$postInstall -and (Test-Path -LiteralPath "$State/installer.txt")) {
             $installerId, $ticks = ([IO.File]::ReadAllText("$State/installer.txt") -split ' ')
             if ($ticks -and $installerId -notin $chain.pid) {
@@ -220,28 +222,22 @@ try {
     }
     $result = $watcher.Finish($password, (Test-Path -LiteralPath "$State/enable-summary-control"))
     if ($schedulerChild) {
-        if (!$schedulerSetup) { $schedulerSetup = @{ stage = 'account-wait'; win32 = 1460 } }
-        if ($schedulerLookupError) { $schedulerSetup['last_lookup_error'] = $schedulerLookupError }
-        $result['scheduler_setup'] = $schedulerSetup
+        $result['scheduler_processes'] = Get-SchedulerProcessEvidence
     }
     $schedulerStatus = Read-FixtureFile 'canary-scheduler-status.txt'
-    if ($schedulerStatus -cmatch '\A(binary-copy|connect|folder|task-definition|register|run|pid|pid-read|scheduler-result-write|child-request-write|observer-ack|results-write|register-batch-logon-denied|run-batch-logon-denied) ([0-9A-F]{8})\z') {
+    if ($schedulerStatus -ceq 'registered 00000000') {
+        $result['scheduler_registered'] = $true
+    } elseif ($schedulerStatus -cmatch '\A(binary-copy|connect|folder|task-definition|register|registered) ([0-9A-F]{8})\z') {
         $result['scheduler_failure'] = @{ stage = $Matches[1]; hresult = $Matches[2] }
-    }
-    $schedulerResult = Read-FixtureFile 'canary-scheduler-result.txt'
-    if ($schedulerResult -cmatch '\Alast-task-result (-?[0-9]{1,10})\z') {
-        $lastTaskResult = 0
-        if ([int]::TryParse($Matches[1], [ref]$lastTaskResult)) {
-            $result['scheduler_last_task_result'] = @{ stage = 'last-task-result'; result = $lastTaskResult }
-        }
-    } elseif ($schedulerResult -cmatch '\Alast-task-result-read ([0-9A-F]{8})\z') {
-        $result['scheduler_last_task_result'] = @{ stage = 'last-task-result-read'; hresult = $Matches[1] }
     }
     $result['observer_survived_install'] = $postInstall
     $result['observer_identity_verified'] = $true
     $result['through_collection'] = Test-Path -LiteralPath "$State/collect"
     $result['post_collection'] = 'NOT OBSERVED'
 } finally {
+    if ($schedulerChild) {
+        Unregister-Event -SourceIdentifier $processTrace -ErrorAction SilentlyContinue
+    }
     $watcher.Dispose()
 }
 Record 'coverage' $result
