@@ -38,11 +38,17 @@ public sealed class CommandFiles : IDisposable
     private const string SummarySeed = "RkFLRS1DQU5BUlktTUFSS0VSLVNVTU1BUlktQ09OVFJPTC03ZjNhOWM=";
     private readonly Dictionary<string, Instance> instances = new Dictionary<string, Instance>();
     private readonly Dictionary<string, string> paths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> unavailablePaths =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     private readonly List<Dictionary<string, object>> trace = new List<Dictionary<string, object>>();
     private readonly object gate = new object();
     private readonly System.Threading.ManualResetEvent barrier = new System.Threading.ManualResetEvent(false);
     private readonly string barrierName = "canary-barrier-" + Guid.NewGuid().ToString("N");
     private readonly FileSystemWatcher watcher;
+    private readonly bool manualEvents;
+    private readonly Func<string, FileStream> open;
+    private readonly Func<FileStream, FileInformation> readInformation;
+    private readonly Action<string, string> retain;
     private readonly bool control;
     private readonly string retention;
     private readonly DateTime started;
@@ -50,11 +56,23 @@ public sealed class CommandFiles : IDisposable
     private bool finished;
 
     public CommandFiles(string root, string retentionDirectory)
+        : this(root, retentionDirectory, OpenShared, ReadInformation, RetainLink, false)
     {
+    }
+
+    // The local probe delivers callbacks synchronously and supplies the Windows file operations.
+    internal CommandFiles(string root, string retentionDirectory, Func<string, FileStream> open,
+        Func<FileStream, FileInformation> readInformation, Action<string, string> retain, bool manualEvents)
+    {
+        this.open = open;
+        this.readInformation = readInformation;
+        this.retain = retain;
+        this.manualEvents = manualEvents;
         started = DateTime.UtcNow;
         retention = retentionDirectory;
         control = Path.GetFileName(root).StartsWith("canary-control-", StringComparison.Ordinal);
         watcher = new FileSystemWatcher(root);
+        if (manualEvents) return;
         watcher.InternalBufferSize = control ? 4096 : 65536;
         watcher.NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size;
         watcher.Created += (sender, e) => Observe(e.FullPath, "create");
@@ -108,6 +126,7 @@ public sealed class CommandFiles : IDisposable
         lock (gate)
         {
             if (finished) return;
+            bool alreadyMissed = unavailablePaths.Remove(path);
             string id;
             if (paths.TryGetValue(path, out id))
             {
@@ -116,13 +135,65 @@ public sealed class CommandFiles : IDisposable
             }
             else
             {
-                missed++;
+                if (!alreadyMissed) missed++;
                 Event("unreconciled-unlink", "");
             }
         }
     }
 
-    private void Observe(string path, string kind)
+    internal static T RetrySharingRead<T>(Func<T> read)
+    {
+        const int maxAttempts = 3;
+        for (int attempt = 1; ; attempt++)
+        {
+            try { return read(); }
+            catch (IOException error)
+            {
+                const int sharingViolation = unchecked((int)0x80070020);
+                const int lockViolation = unchecked((int)0x80070021);
+                if (attempt == maxAttempts || (error.HResult != sharingViolation && error.HResult != lockViolation))
+                    throw;
+                System.Threading.Thread.Sleep(10);
+            }
+        }
+    }
+
+    private static FileStream OpenShared(string path)
+    {
+        return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+    }
+
+    private FileStream OpenForObservation(string path)
+    {
+        return RetrySharingRead(() => open(path));
+    }
+
+    private static FileInformation ReadInformation(FileStream stream)
+    {
+        FileInformation info;
+        if (!GetFileInformationByHandle(stream.SafeFileHandle, out info))
+            throw new IOException("Unavailable file identity", Marshal.GetHRForLastWin32Error());
+        return info;
+    }
+
+    private static void RetainLink(string link, string path)
+    {
+        if (!CreateHardLink(link, path, IntPtr.Zero))
+            throw new IOException("Cannot retain command file", Marshal.GetHRForLastWin32Error());
+    }
+
+    private void RecordUnavailablePath(string path, string id)
+    {
+        // A callback that failed before identity was read can only be matched by path.
+        // An unlink or a known identity change ends that association.
+        string previousId;
+        if (!unavailablePaths.TryGetValue(path, out previousId) ||
+            (id != "" && previousId != "" && previousId != id))
+            missed++;
+        if (id != "" || previousId == null) unavailablePaths[path] = id;
+    }
+
+    internal void Observe(string path, string kind)
     {
         if (Path.GetFileName(path) == barrierName && kind == "create")
         {
@@ -133,37 +204,36 @@ public sealed class CommandFiles : IDisposable
         lock (gate)
         {
             if (finished) return;
+            string stage = "open", observedId = "";
+            bool collectionOnly = kind == "reconciled-only-at-collection";
             try
             {
-                using (var candidate = new FileStream(path, FileMode.Open, FileAccess.Read,
-                    FileShare.ReadWrite | FileShare.Delete))
+                using (var candidate = OpenForObservation(path))
                 {
-                    FileInformation info;
-                    if (!GetFileInformationByHandle(candidate.SafeFileHandle, out info))
-                        throw new IOException("Unavailable file identity");
+                    stage = "identity";
+                    FileInformation info = readInformation(candidate);
                     string id = info.Volume + ":" + info.IndexHi + ":" + info.IndexLo + ":" +
                                 info.Creation.dwHighDateTime + ":" + info.Creation.dwLowDateTime;
+                    observedId = id;
                     Instance instance;
-                    string previousId;
-                    if (paths.TryGetValue(path, out previousId) && previousId != id)
-                    {
-                        missed++;
-                        Event("unreconciled-path-replacement", previousId);
-                    }
                     if (!instances.TryGetValue(id, out instance))
                     {
+                        stage = "retain";
                         string link = Path.Combine(retention, Guid.NewGuid().ToString("N"));
-                        if (!CreateHardLink(link, path, IntPtr.Zero))
-                            throw new IOException("Cannot retain command file");
+                        RetrySharingRead(() =>
+                        {
+                            retain(link, path);
+                            return true;
+                        });
                         try
                         {
-                            using (var retained = new FileStream(link, FileMode.Open, FileAccess.Read,
-                                FileShare.ReadWrite | FileShare.Delete))
+                            using (var retained = OpenForObservation(link))
                             {
-                                FileInformation linked;
-                                if (!GetFileInformationByHandle(retained.SafeFileHandle, out linked) ||
-                                    linked.Volume != info.Volume || linked.IndexHi != info.IndexHi ||
-                                    linked.IndexLo != info.IndexLo)
+                                FileInformation linked = readInformation(retained);
+                                if (linked.Volume != info.Volume || linked.IndexHi != info.IndexHi ||
+                                    linked.IndexLo != info.IndexLo ||
+                                    linked.Creation.dwHighDateTime != info.Creation.dwHighDateTime ||
+                                    linked.Creation.dwLowDateTime != info.Creation.dwLowDateTime)
                                     throw new IOException("File replaced during retention");
                             }
                         }
@@ -176,19 +246,32 @@ public sealed class CommandFiles : IDisposable
                             "step_summary_", StringComparison.OrdinalIgnoreCase) };
                         instances.Add(id, instance);
                     }
+                    string previousId;
+                    if (paths.TryGetValue(path, out previousId) && previousId != id)
+                    {
+                        missed++;
+                        Event("unreconciled-path-replacement", previousId);
+                    }
+                    if (collectionOnly) RecordUnavailablePath(path, id);
+                    else if (unavailablePaths.ContainsKey(path))
+                        unavailablePaths[path] = id;
                     paths[path] = id;
                     Event(kind, id);
+                    stage = "snapshot";
                     Snapshot(instance, id);
                 }
             }
-            catch (IOException)
+            catch (IOException error)
             {
-                missed++;
-                Event("unavailable-instance", "");
+                if (stage == "snapshot" && !collectionOnly) missed++;
+                else RecordUnavailablePath(path, observedId);
+                Event("unavailable-instance", observedId);
+                Event("unavailable-" + stage + "-" + error.HResult.ToString("x8"), observedId);
             }
             catch (UnauthorizedAccessException)
             {
-                missed++;
+                if (stage == "snapshot" && !collectionOnly) missed++;
+                else RecordUnavailablePath(path, observedId);
                 Event("unreadable-instance", "");
             }
         }
@@ -200,10 +283,14 @@ public sealed class CommandFiles : IDisposable
     {
         byte[] bytes;
         long lastWrite;
-        using (var stream = new FileStream(instance.Link, FileMode.Open, FileAccess.Read,
-            final ? FileShare.Read : FileShare.ReadWrite | FileShare.Delete))
+        using (var stream = final ? new FileStream(instance.Link, FileMode.Open, FileAccess.Read, FileShare.Read)
+                                 : OpenForObservation(instance.Link))
         {
-            bytes = ReadSnapshot(stream, GetFileInformationByHandle, final, out lastWrite,
+            bytes = ReadSnapshot(stream, delegate(SafeFileHandle handle, out FileInformation info)
+                {
+                    info = readInformation(stream);
+                    return true;
+                }, final, out lastWrite,
                 (length, write, newLength) =>
                 {
                     Event("unstable-snapshot", id, length, write);
@@ -352,20 +439,21 @@ public sealed class CommandFiles : IDisposable
 
     public Dictionary<string, object> Finish(string password, bool summaryControl)
     {
-        string sentinel = Path.Combine(watcher.Path, barrierName);
-        File.WriteAllText(sentinel, "");
-        bool drained = barrier.WaitOne(TimeSpan.FromSeconds(5));
-        File.Delete(sentinel);
+        bool drained = true;
+        if (!manualEvents)
+        {
+            string sentinel = Path.Combine(watcher.Path, barrierName);
+            File.WriteAllText(sentinel, "");
+            drained = barrier.WaitOne(TimeSpan.FromSeconds(5));
+            File.Delete(sentinel);
+        }
         lock (gate)
         {
             foreach (string path in Directory.GetFiles(watcher.Path))
             {
                 if (!Relevant(path)) continue;
                 if (!paths.ContainsKey(path))
-                {
-                    missed++;
                     Observe(path, "reconciled-only-at-collection");
-                }
                 else Observe(path, "collection-reconciliation");
             }
             if (!drained) { missed++; Event("collection-barrier-missed", ""); }

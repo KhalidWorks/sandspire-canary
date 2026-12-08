@@ -135,9 +135,7 @@ internal static class Editor
         action.WorkingDirectory = directory;
         stage = "register";
         // With no user in either argument or definition, S4U uses the Connect caller.
-        string sid = WindowsIdentity.GetCurrent().User.Value;
-        string acl = "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGX;;;" + sid + ")";
-        return folder.RegisterTaskDefinition("Child", task, taskCreate, null, null, logonS4U, acl);
+        return folder.RegisterTaskDefinition("Child", task, taskCreate, null, null, logonS4U, null);
     }
 
     private static object WaitForSchedulerFolder(dynamic service, string path)
