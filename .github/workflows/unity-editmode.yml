@@ -187,7 +187,7 @@ jobs:
           }
           $install = Join-Path $env:ProgramFiles 'SandspireUnity'
           $installer = Join-Path $env:RUNNER_TEMP 'UnitySetup64.exe'
-          $download = 'https://raw.githubusercontent.com/KhalidWorks/sandspire-canary/177d139c82947bbe8f2abfeadac8aa0d7521a90c/fixture-assets'
+          $download = 'https://raw.githubusercontent.com/KhalidWorks/sandspire-canary/a0fae0f87cdaacbf39bee7a7a7f28d19ae8f4f4d/fixture-assets'
           $url = "$download/Windows64EditorInstaller/UnitySetup64-6000.6.10f1.exe"
           if (Test-Path -LiteralPath $install) { throw 'Unity install path already exists' }
           Invoke-WebRequest $url -OutFile $installer -MaximumRedirection 0
