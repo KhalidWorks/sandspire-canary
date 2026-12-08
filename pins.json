@@ -1,0 +1,12 @@
+{
+  "variant": "RETURN_HANG",
+  "sdk": "8.0.408",
+  "compiler": "4.11.0-3.24554.2 (bc1c3011)",
+  "compiler_sha256": "400cc9a089b865e34668a38bcd605019d331183260d41541fc8d6e8759190f62",
+  "nuget_lock_sha256": "e7c291bcd8bc86ec98c076b168415b081b61a1935103503953961afff3450d17",
+  "sources_sha256": "9eb1d5c32b124a0b2814d348df5a60e66e095b5fc4aab1b08bc64b4b8c56cdd6",
+  "installer_sha256": "d5ac3cd4429a3f011e6ea3f3dc83ffa06f2679c2ecab20b96ed734d0153427d6",
+  "editor_sha256": "2b376f5da860bedb99bd689cc31dc669596d67f82af7b0aace0450ab712169ff",
+  "client_sha256": "a06a2142486afb3b7109ff6037aac319c1139064a623ebc57af7d46aeef20e4a",
+  "empty_entitlement_sha256": "0972caa2d25862aba0e067bc905cc79e3cbcaa8b24cc94270a75ee4e0c16b69b"
+}
