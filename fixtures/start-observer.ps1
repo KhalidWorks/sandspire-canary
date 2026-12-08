@@ -1,4 +1,4 @@
-param([string] $ControlDirectory, [switch] $PasswordDecoy, [switch] $SummaryControl)
+param([string] $ControlDirectory, [switch] $PasswordDecoy, [switch] $SummaryControl, [switch] $SchedulerChild)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_REPOSITORY -cne 'KhalidWorks/sandspire-canary' -or
     $env:GITHUB_REPOSITORY_ID -cne '1487573966' -or $env:GITHUB_RUN_ID -cnotmatch '^\d+$' -or
@@ -28,6 +28,14 @@ $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\WindowsPowe
 $principal = New-ScheduledTaskPrincipal -UserId $identity.Name -LogonType S4U -RunLevel Highest
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 36)
 try {
+    if ($SchedulerChild) {
+        # The harness must create a fresh local SID after observer startup.
+        if (Get-LocalUser | Where-Object Name -CEQ 'sandspire-test') {
+            throw 'Scheduler fixture account already exists'
+        }
+        Copy-Item -LiteralPath "$PSScriptRoot/SchedulerBatchRight.cs" -Destination $state
+        [IO.File]::WriteAllText("$state/scheduler-child-folder", '')
+    }
     Register-ScheduledTask -TaskName $task -Action $action -Principal $principal -Settings $settings | Out-Null
     Start-ScheduledTask -TaskName $task
     $wait = [Diagnostics.Stopwatch]::StartNew()

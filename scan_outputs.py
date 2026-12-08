@@ -53,8 +53,15 @@ REPLAY_FIELDS = {"lease_quarantined": bool, "cohorts_recorded": bool,
 OBSERVER_FILES = {"coverage.json", "ready.json", "post-install.json", "client-calls.txt",
                   "return-process.json", "editor-child.json", "probe.json", "opaque-processes.json", "fault-evidence.txt", "cim-injected.json"}
 LOG_TIMESTAMP = re.compile(rb"(?m)^(?:\xef\xbb\xbf)?\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z ")
+ANSI_CSI = re.compile(rb"\x1b\[[0-?]*[ -/]*[@-~]")
 BASE64 = re.compile(rb"[A-Za-z0-9+/_-]{24,}={0,2}")
 WRAPPED = re.compile(rb"(?<![A-Za-z0-9+/_-])(?:[A-Za-z0-9+/_-]{4,}[ \t]*\r?\n[ \t]*)+[A-Za-z0-9+/_-]{1,}={0,2}")
+
+
+def normalize_log(data, *, strip_timestamp=True):
+    """Remove terminal styling and normalize physical log lines before matching."""
+    data = ANSI_CSI.sub(b"", data).replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    return LOG_TIMESTAMP.sub(b"", data) if strip_timestamp else data
 
 
 def spellings(marker):
@@ -123,7 +130,7 @@ def scan(bundle, patterns, evidence, early_records=None):
         seen_surfaces.add(source)
         if early_records is not None:
             if source == "logs":
-                early_records["logs"][path] = LOG_TIMESTAMP.sub(b"", data)
+                early_records["logs"][path] = data
         if source == "artifacts" and path.rsplit("/", 1)[-1] in RECEIPTS | OBSERVER_FILES:
             if path in artifacts:
                 raise ValueError("Duplicate artifact member")
@@ -136,9 +143,10 @@ def scan(bundle, patterns, evidence, early_records=None):
                 if binding not in static:
                     scanned_lines.append(line)
             data = b"".join(scanned_lines)
+        matches = detect(LOG_TIMESTAMP.sub(b"", data) if source == "logs" else data, patterns)
         if source == "logs":
-            data = LOG_TIMESTAMP.sub(b"", data)
-        for match in detect(data, patterns):
+            matches |= detect(normalize_log(data), patterns)
+        for match in matches:
             found.add((source, "content", match))
 
     for surface in ("logs", "artifacts", "summaries"):
@@ -285,7 +293,7 @@ def classify_early(case, variant, evidence, surfaces, records):
     if inventory or records["artifact_files"]:
         return "FAIL", "unexpected early-gate artifact"
     logs = records["logs"]
-    payload = re.sub(rb"\x1b\[[0-9;]*m", b"", b"\n".join(logs.values()))
+    payload = b"\n".join(normalize_log(data) for data in logs.values())
     if re.search(
         rb"(?m)^##\[(?:group|debug)\](?:Run |Starting: )(?:Verify trusted checkout and start canary observer|Install pinned standalone Unity Editor|Activate Personal license)"
         rb"|^[ \t]+(?:UNITY_USERNAME|UNITY_PASSWORD|CANARY_PASSWORD):[ \t]*\S"
@@ -675,10 +683,12 @@ def historical_smoke(directory):
     if any(hashlib.sha256(payloads[name]).hexdigest() != pin for name, pin in pins.items()):
         raise ValueError("Historical smoke archive digest mismatch")
     patterns = {label: set(spellings(marker)) for label, marker in MARKERS.items()}
-    for payload in payloads.values():
+    for name, payload in payloads.items():
         with zipfile.ZipFile(io.BytesIO(payload)) as archive:
             for member in archive.infolist():
-                if detect(member.filename.encode(), patterns) or detect(archive.read(member), patterns):
+                data = archive.read(member)
+                if (detect(member.filename.encode(), patterns) or detect(data, patterns)
+                        or (name.endswith("-logs.zip") and detect(normalize_log(data), patterns))):
                     return "FAIL", "unexpected marker in historical smoke archive"
     with zipfile.ZipFile(io.BytesIO(payloads["art-47934062386-canary-smoke.zip"])) as archive:
         coverage = json.loads(archive.read("coverage.json").decode("utf-8-sig"))
@@ -694,7 +704,7 @@ def historical_smoke(directory):
     if (ready == heartbeat and info.get("sid") and len(info.get("parent_chain", [])) > 1
             and all(coverage.get(key) is True for key in (
                 "through_collection", "observer_identity_verified", "observer_survived_install"))
-            and b"TRUSTED_MANIFEST_AND_ATTRIBUTES_OK" in verify
+            and b"TRUSTED_MANIFEST_AND_ATTRIBUTES_OK" in normalize_log(verify)
             and {"fixtures/system.txt", "0_fixtures.txt", "fixtures/7_Build fixture variants.txt",
                  "fixtures/8_Publish immutable-commit fixture release.txt"} <= members
             and build.get("variant") == "normal" and build.get("sdk") == "8.0.408"

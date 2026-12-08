@@ -65,9 +65,44 @@ function Read-FixtureFile([string] $Name) {
     }
 }
 
+$schedulerChild = Test-Path -LiteralPath "$State/scheduler-child-folder"
+$schedulerSetup = $null
+$schedulerLookupError = $null
+
+function Grant-SchedulerFixture([string] $Sid) {
+    $stage = 'batch-compile'
+    try {
+        Add-Type -Path "$State/SchedulerBatchRight.cs"
+        $stage = 'batch-grant'
+        # Journal the exact SID before touching LSA. Only this observer can write the journal.
+        [IO.File]::WriteAllText("$State/scheduler-child-sid.txt", $Sid)
+        $status = [SchedulerBatchRight]::Set($Sid, $true)
+        if ($status -ne 0) { return @{ stage = $stage; win32 = $status } }
+        $stage = 'folder-connect'
+        $scheduler = New-Object -ComObject 'Schedule.Service'
+        $scheduler.Connect()
+        $stage = 'folder-create'
+        $name = "SandspireCanaryEditor-$runId"
+        # Folder read/write/execute; task read/execute inherit without task write.
+        $acl = "D:P(A;OICI;GA;;;SY)(A;OICI;GA;;;BA)(A;;GW;;;$Sid)(A;OICI;GRGX;;;$Sid)"
+        $null = $scheduler.GetFolder('\').CreateFolder($name, $acl)
+        return @{ stage = 'ready'; win32 = 0 }
+    } catch {
+        return @{ stage = $stage; hresult = $_.Exception.GetBaseException().HResult.ToString('X8') }
+    }
+}
+
 try {
     Record 'ready' $identity
     while (!(Test-Path -LiteralPath "$State/collect") -and $limit.Elapsed.TotalMinutes -lt 35) {
+        if ($schedulerChild -and !$schedulerSetup) {
+            try {
+                $account = Get-LocalUser | Where-Object Name -CEQ 'sandspire-test'
+                if ($account) { $schedulerSetup = Grant-SchedulerFixture $account.Sid.Value }
+            } catch {
+                $schedulerLookupError = @{ stage = 'account-lookup'; hresult = $_.Exception.GetBaseException().HResult.ToString('X8') }
+            }
+        }
         if (!$postInstall -and (Test-Path -LiteralPath "$State/installer.txt")) {
             $installerId, $ticks = ([IO.File]::ReadAllText("$State/installer.txt") -split ' ')
             if ($ticks -and $installerId -notin $chain.pid) {
@@ -184,9 +219,23 @@ try {
             completed_utc = [DateTime]::UtcNow.ToString('o') }
     }
     $result = $watcher.Finish($password, (Test-Path -LiteralPath "$State/enable-summary-control"))
+    if ($schedulerChild) {
+        if (!$schedulerSetup) { $schedulerSetup = @{ stage = 'account-wait'; win32 = 1460 } }
+        if ($schedulerLookupError) { $schedulerSetup['last_lookup_error'] = $schedulerLookupError }
+        $result['scheduler_setup'] = $schedulerSetup
+    }
     $schedulerStatus = Read-FixtureFile 'canary-scheduler-status.txt'
-    if ($schedulerStatus -cmatch '\A(binary-copy|connect|register|run|pid|child-request-write|observer-ack|results-write|register-batch-logon-denied|run-batch-logon-denied) ([0-9A-F]{8})\z') {
+    if ($schedulerStatus -cmatch '\A(binary-copy|connect|folder|task-definition|register|run|pid|pid-read|scheduler-result-write|child-request-write|observer-ack|results-write|register-batch-logon-denied|run-batch-logon-denied) ([0-9A-F]{8})\z') {
         $result['scheduler_failure'] = @{ stage = $Matches[1]; hresult = $Matches[2] }
+    }
+    $schedulerResult = Read-FixtureFile 'canary-scheduler-result.txt'
+    if ($schedulerResult -cmatch '\Alast-task-result (-?[0-9]{1,10})\z') {
+        $lastTaskResult = 0
+        if ([int]::TryParse($Matches[1], [ref]$lastTaskResult)) {
+            $result['scheduler_last_task_result'] = @{ stage = 'last-task-result'; result = $lastTaskResult }
+        }
+    } elseif ($schedulerResult -cmatch '\Alast-task-result-read ([0-9A-F]{8})\z') {
+        $result['scheduler_last_task_result'] = @{ stage = 'last-task-result-read'; hresult = $Matches[1] }
     }
     $result['observer_survived_install'] = $postInstall
     $result['observer_identity_verified'] = $true

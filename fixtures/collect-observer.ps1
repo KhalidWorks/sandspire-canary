@@ -31,9 +31,6 @@ try {
 } finally {
     # Leave the child running through Execute teardown. Remove its task only after Return.
     $editorTask = "SandspireCanaryEditor-$RunId"
-    if (Get-ScheduledTask -TaskName $editorTask -TaskPath '\' -ErrorAction SilentlyContinue) {
-        Unregister-ScheduledTask -TaskName $editorTask -TaskPath '\' -Confirm:$false -ErrorAction SilentlyContinue
-    }
     $cim = "SandspireCanaryCim-$RunId"
     if (Get-ScheduledTask -TaskName $cim -ErrorAction SilentlyContinue) {
         Stop-ScheduledTask -TaskName $cim -ErrorAction SilentlyContinue
@@ -41,4 +38,55 @@ try {
     }
     Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
     Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath "$state/scheduler-child-folder") {
+        $revoke = @{ folder = @{ hresult = '00000000' }; batch = $null }
+        $failed = $false
+        try {
+            $scheduler = New-Object -ComObject 'Schedule.Service'
+            $scheduler.Connect()
+            $root = $scheduler.GetFolder('\')
+            foreach ($folder in $root.GetFolders(0)) {
+                if ($folder.Name -cne $editorTask) { continue }
+                if (Get-ScheduledTask -TaskName Child -TaskPath "\$editorTask\" -ErrorAction SilentlyContinue) {
+                    $folder.DeleteTask('Child', 0)
+                }
+                $root.DeleteFolder($editorTask, 0)
+                break
+            }
+        } catch {
+            $revoke.folder.hresult = $_.Exception.GetBaseException().HResult.ToString('X8')
+            $failed = $true
+        }
+
+        $journal = "$state/scheduler-child-sid.txt"
+        if (Test-Path -LiteralPath $journal) {
+            try {
+                Add-Type -Path "$state/SchedulerBatchRight.cs"
+                $sid = [IO.File]::ReadAllText($journal)
+                $status = [SchedulerBatchRight]::Set($sid, $false)
+                $revoke.batch = @{ win32 = $status }
+                if ($status -eq 0) {
+                    Remove-Item -LiteralPath $journal
+                } else {
+                    $failed = $true
+                }
+            } catch {
+                if (!$revoke.batch) { $revoke.batch = @{} }
+                $revoke.batch.hresult = $_.Exception.GetBaseException().HResult.ToString('X8')
+                $failed = $true
+            }
+        }
+        $revoke | ConvertTo-Json -Compress | Set-Content -LiteralPath "$Destination/scheduler-revoke.json" -Encoding utf8
+        if ($failed) {
+            # Keep the diagnostic fields and withhold successful collection coverage.
+            $coveragePath = "$Destination/coverage.json"
+            if (Test-Path -LiteralPath $coveragePath) {
+                $coverage = Get-Content -LiteralPath $coveragePath -Raw | ConvertFrom-Json
+                $coverage.through_collection = $false
+                $coverage | ConvertTo-Json -Depth 8 -Compress | Set-Content -LiteralPath $coveragePath -Encoding utf8
+            }
+            if ($env:GITHUB_OUTPUT) { Add-Content -LiteralPath $env:GITHUB_OUTPUT 'scheduler_revoke_failed=true' }
+            throw 'Scheduler fixture cleanup failed'
+        }
+    }
 }

@@ -3,10 +3,12 @@ description: Stop the observer and upload fixed evidence records
 runs:
   using: composite
   steps:
-    - shell: pwsh
+    - id: collect
+      shell: pwsh
       run: |
         & "$env:GITHUB_ACTION_PATH/../collect-observer.ps1" -RunId $env:GITHUB_RUN_ID -Destination "$env:RUNNER_TEMP/canary-evidence"
-    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+    - if: always() && (steps.collect.outcome == 'success' || steps.collect.outputs.scheduler_revoke_failed == 'true')
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
         name: canary-observer-evidence
         path: ${{ runner.temp }}/canary-evidence

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Globalization;
 using System.Diagnostics;
 using System.Reflection;
 using System.Threading;
@@ -72,9 +73,28 @@ internal static class Editor
             string bin = Path.Combine(directory, Marker + ".exe");
             File.Copy(Assembly.GetExecutingAssembly().Location, bin);
             stage = "connect";
-            StartSchedulerChild(directory, bin, ref stage);
-            stage = "pid";
-            WaitForFile(bin + ".pid", 30);
+            dynamic registered = RegisterSchedulerChild(directory, bin, ref stage);
+            Exception launchError = null;
+            try
+            {
+                stage = "run";
+                registered.Run(null);
+                stage = "pid";
+                WaitForFile(bin + ".pid", 30);
+            }
+            catch (Exception error)
+            {
+                launchError = error;
+                throw;
+            }
+            finally
+            {
+                // A diagnostic write failure must preserve the original launch/PID HRESULT.
+                if (launchError == null) stage = "scheduler-result-write";
+                try { SchedulerResult.RecordSnapshot(directory, () => (int)registered.LastTaskResult); }
+                catch (Exception) when (launchError != null) { }
+            }
+            stage = "pid-read";
             int childId = int.Parse(File.ReadAllText(bin + ".pid"));
             stage = "child-request-write";
             WriteChildRequest(directory, childId);
@@ -86,28 +106,24 @@ internal static class Editor
         }
         catch (Exception error)
         {
-            // HRESULT_FROM_WIN32(ERROR_LOGON_TYPE_NOT_GRANTED) at registration or launch.
-            if (error.HResult == unchecked((int)0x80070569) && (stage == "register" || stage == "run"))
-                stage += "-batch-logon-denied";
-            File.WriteAllText(Path.Combine(directory, "canary-scheduler-status.txt"),
-                stage + " " + error.HResult.ToString("X8"));
+            SchedulerResult.RecordFailure(directory, stage, error);
             return 1;
         }
     }
 
-    private static void StartSchedulerChild(string directory, string bin, ref string stage)
+    private static object RegisterSchedulerChild(string directory, string bin, ref string stage)
     {
         const int taskCreate = 2, logonS4U = 2, runLevelLua = 0, execAction = 0;
         string root = Directory.GetParent(Directory.GetParent(directory).FullName).Name;
         var match = Regex.Match(root, @"\Asandspire-unity-([0-9]+)\z");
         if (!match.Success) throw new InvalidOperationException("Unexpected scheduler fixture root");
-        string taskName = "SandspireCanaryEditor-" + match.Groups[1].Value;
-        string user = WindowsIdentity.GetCurrent().Name;
+        string folderName = "SandspireCanaryEditor-" + match.Groups[1].Value;
         dynamic service = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service", true));
         service.Connect(null, null, null, null);
-        dynamic folder = service.GetFolder(@"\");
+        stage = "folder";
+        dynamic folder = WaitForSchedulerFolder(service, @"\" + folderName);
+        stage = "task-definition";
         dynamic task = service.NewTask(0);
-        task.Principal.UserId = user;
         task.Principal.LogonType = logonS4U;
         task.Principal.RunLevel = runLevelLua;
         task.Settings.AllowDemandStart = true;
@@ -118,9 +134,25 @@ internal static class Editor
         action.Arguments = "--canary-child";
         action.WorkingDirectory = directory;
         stage = "register";
-        dynamic registered = folder.RegisterTaskDefinition(taskName, task, taskCreate, user, null, logonS4U, null);
-        stage = "run";
-        registered.Run(null);
+        // With no user in either argument or definition, S4U uses the Connect caller.
+        string sid = WindowsIdentity.GetCurrent().User.Value;
+        string acl = "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGX;;;" + sid + ")";
+        return folder.RegisterTaskDefinition("Child", task, taskCreate, null, null, logonS4U, acl);
+    }
+
+    private static object WaitForSchedulerFolder(dynamic service, string path)
+    {
+        var timer = Stopwatch.StartNew();
+        while (true)
+        {
+            try { return service.GetFolder(path); }
+            catch (Exception error) when (timer.Elapsed.TotalSeconds < 30
+                && (error.HResult == unchecked((int)0x80070002) || error.HResult == unchecked((int)0x80070003)))
+            {
+                // The protected observer creates the folder after granting batch logon.
+                Thread.Sleep(100);
+            }
+        }
     }
 
     private static void RunTool(string file, string arguments)

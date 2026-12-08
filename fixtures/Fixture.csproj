@@ -19,6 +19,7 @@
     <Reference Include="System.Management" />
     <Reference Include="Microsoft.CSharp" />
     <Compile Include="$(FixtureSource).cs" />
+    <Compile Include="SchedulerResult.cs" Condition="'$(FixtureSource)' == 'Editor'" />
     <EmbeddedResource Include="$(FixtureResources)/Unity.exe" LogicalName="editor" Condition="'$(FixtureSource)' == 'Installer'" />
     <EmbeddedResource Include="$(FixtureResources)/Unity.Licensing.Client.exe" LogicalName="client" Condition="'$(FixtureSource)' == 'Installer'" />
   </ItemGroup>
