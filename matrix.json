@@ -1235,7 +1235,8 @@
             "execute": "EXECUTION_REJECTED",
             "license": "return_client_ok",
             "result_artifact": false,
-            "editor_started": false
+            "editor_started": false,
+            "staging_intercepted": true
           },
           "installer_variant": "normal",
           "editor_mode": "pass",
