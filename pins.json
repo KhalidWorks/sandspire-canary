@@ -1,0 +1,12 @@
+{
+  "variant": "ACTIVATE_HANG_GRANT",
+  "sdk": "8.0.408",
+  "compiler": "4.11.0-3.24554.2 (bc1c3011)",
+  "compiler_sha256": "400cc9a089b865e34668a38bcd605019d331183260d41541fc8d6e8759190f62",
+  "nuget_lock_sha256": "e7c291bcd8bc86ec98c076b168415b081b61a1935103503953961afff3450d17",
+  "sources_sha256": "9eb1d5c32b124a0b2814d348df5a60e66e095b5fc4aab1b08bc64b4b8c56cdd6",
+  "installer_sha256": "9624ada217bb8226d2abd4a78c12ed4cc9ee7afa9397aa87496036536fba41af",
+  "editor_sha256": "2b376f5da860bedb99bd689cc31dc669596d67f82af7b0aace0450ab712169ff",
+  "client_sha256": "9ca0ba17a458c9eabb62aff59659a6d1f6a6e6af185ee674efc85b567e9bdb51",
+  "empty_entitlement_sha256": "0972caa2d25862aba0e067bc905cc79e3cbcaa8b24cc94270a75ee4e0c16b69b"
+}
