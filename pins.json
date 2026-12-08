@@ -1,0 +1,12 @@
+{
+  "variant": "ACTIVATE_FAIL_GRANT",
+  "sdk": "8.0.408",
+  "compiler": "4.11.0-3.24554.2 (bc1c3011)",
+  "compiler_sha256": "400cc9a089b865e34668a38bcd605019d331183260d41541fc8d6e8759190f62",
+  "nuget_lock_sha256": "e7c291bcd8bc86ec98c076b168415b081b61a1935103503953961afff3450d17",
+  "sources_sha256": "ba9a2bdfcc3e0074f84b4678f90f8223576484792021cb106f660c6400c2bb3d",
+  "installer_sha256": "6ecd8d407df9cf19a92b020bb8cb5575b45ad277d11049f96bc2a2d11d96a14d",
+  "editor_sha256": "a2605e36237f975a3b09a7857f9af67ec5decb111a44b3f540f462550ca13708",
+  "client_sha256": "4414a6733d0153efecbbc21f0dec640da56a78e0b89408f4b89c3499d987df71",
+  "empty_entitlement_sha256": "0972caa2d25862aba0e067bc905cc79e3cbcaa8b24cc94270a75ee4e0c16b69b"
+}
