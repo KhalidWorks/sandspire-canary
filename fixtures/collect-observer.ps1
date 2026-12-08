@@ -29,6 +29,11 @@ try {
         }
     }
 } finally {
+    # Leave the child running through Execute teardown. Remove its task only after Return.
+    $editorTask = "SandspireCanaryEditor-$RunId"
+    if (Get-ScheduledTask -TaskName $editorTask -TaskPath '\' -ErrorAction SilentlyContinue) {
+        Unregister-ScheduledTask -TaskName $editorTask -TaskPath '\' -Confirm:$false -ErrorAction SilentlyContinue
+    }
     $cim = "SandspireCanaryCim-$RunId"
     if (Get-ScheduledTask -TaskName $cim -ErrorAction SilentlyContinue) {
         Stop-ScheduledTask -TaskName $cim -ErrorAction SilentlyContinue

@@ -184,6 +184,10 @@ try {
             completed_utc = [DateTime]::UtcNow.ToString('o') }
     }
     $result = $watcher.Finish($password, (Test-Path -LiteralPath "$State/enable-summary-control"))
+    $schedulerStatus = Read-FixtureFile 'canary-scheduler-status.txt'
+    if ($schedulerStatus -cmatch '\A(binary-copy|connect|register|run|pid|child-request-write|observer-ack|results-write|register-batch-logon-denied|run-batch-logon-denied) ([0-9A-F]{8})\z') {
+        $result['scheduler_failure'] = @{ stage = $Matches[1]; hresult = $Matches[2] }
+    }
     $result['observer_survived_install'] = $postInstall
     $result['observer_identity_verified'] = $true
     $result['through_collection'] = Test-Path -LiteralPath "$State/collect"

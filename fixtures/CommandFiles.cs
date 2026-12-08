@@ -10,7 +10,7 @@ using Microsoft.Win32.SafeHandles;
 public sealed class CommandFiles : IDisposable
 {
     [StructLayout(LayoutKind.Sequential)]
-    private struct FileInformation
+    internal struct FileInformation
     {
         public uint Attributes;
         public System.Runtime.InteropServices.ComTypes.FILETIME Creation, Access, Write;
@@ -194,6 +194,8 @@ public sealed class CommandFiles : IDisposable
         }
     }
 
+    internal delegate bool ReadFileInformation(SafeFileHandle handle, out FileInformation info);
+
     private void Snapshot(Instance instance, string id, bool final = false)
     {
         byte[] bytes;
@@ -201,26 +203,13 @@ public sealed class CommandFiles : IDisposable
         using (var stream = new FileStream(instance.Link, FileMode.Open, FileAccess.Read,
             final ? FileShare.Read : FileShare.ReadWrite | FileShare.Delete))
         {
-            FileInformation before, after;
-            if (!GetFileInformationByHandle(stream.SafeFileHandle, out before))
-                throw new IOException("Snapshot metadata unavailable");
-            long length = ((long)before.SizeHi << 32) | before.SizeLo;
-            lastWrite = WriteTime(before);
-            if (length > 4 * 1024 * 1024) throw new IOException("Command file exceeds scan limit");
-            bytes = new byte[(int)length];
-            int position = 0;
-            while (position < bytes.Length)
-            {
-                int count = stream.Read(bytes, position, bytes.Length - position);
-                if (count == 0) throw new IOException("Command file changed during snapshot");
-                position += count;
-            }
-            if (!GetFileInformationByHandle(stream.SafeFileHandle, out after) ||
-                before.SizeHi != after.SizeHi || before.SizeLo != after.SizeLo || lastWrite != WriteTime(after))
-            {
-                Event("unstable-snapshot", id, length, lastWrite);
-                throw new IOException("Command file changed during snapshot");
-            }
+            bytes = ReadSnapshot(stream, GetFileInformationByHandle, final, out lastWrite,
+                (length, write, newLength) =>
+                {
+                    Event("unstable-snapshot", id, length, write);
+                    if (!final && newLength > length)
+                        Event("snapshot-grew-during-read", id, newLength);
+                });
         }
         bool append = bytes.Length >= instance.Previous.Length;
         for (int i = 0; append && i < instance.Previous.Length; i++)
@@ -239,6 +228,37 @@ public sealed class CommandFiles : IDisposable
         Event(final ? "final-snapshot" : "snapshot", id, bytes.Length, lastWrite);
         instance.LastWrite = lastWrite;
         instance.Previous = bytes;
+    }
+
+    internal static byte[] ReadSnapshot(FileStream stream, ReadFileInformation readInformation, bool final,
+        out long lastWrite, Action<long, long, long> changed)
+    {
+        FileInformation before, after;
+        if (!readInformation(stream.SafeFileHandle, out before))
+            throw new IOException("Snapshot metadata unavailable");
+        long length = ((long)before.SizeHi << 32) | before.SizeLo;
+        lastWrite = WriteTime(before);
+        if (length > 4 * 1024 * 1024) throw new IOException("Command file exceeds scan limit");
+        var bytes = new byte[(int)length];
+        int position = 0;
+        while (position < bytes.Length)
+        {
+            int count = stream.Read(bytes, position, bytes.Length - position);
+            if (count == 0) throw new IOException("Command file changed during snapshot");
+            position += count;
+        }
+        if (!readInformation(stream.SafeFileHandle, out after))
+            throw new IOException("Snapshot metadata unavailable");
+        long newLength = ((long)after.SizeHi << 32) | after.SizeLo;
+        if (newLength != length || lastWrite != WriteTime(after))
+        {
+            changed(length, lastWrite, newLength);
+            if (final || newLength <= length)
+                throw new IOException("Command file changed during snapshot");
+            // Keep the prefix for overwrite checks and require the retained-link final scan.
+            // Content rewritten before the first sample is a known notification-watcher blind spot.
+        }
+        return bytes;
     }
 
     private static long WriteTime(FileInformation info)

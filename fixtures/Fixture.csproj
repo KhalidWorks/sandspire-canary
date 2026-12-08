@@ -17,6 +17,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" PrivateAssets="all" />
     <Reference Include="System.Management" />
+    <Reference Include="Microsoft.CSharp" />
     <Compile Include="$(FixtureSource).cs" />
     <EmbeddedResource Include="$(FixtureResources)/Unity.exe" LogicalName="editor" Condition="'$(FixtureSource)' == 'Installer'" />
     <EmbeddedResource Include="$(FixtureResources)/Unity.Licensing.Client.exe" LogicalName="client" Condition="'$(FixtureSource)' == 'Installer'" />

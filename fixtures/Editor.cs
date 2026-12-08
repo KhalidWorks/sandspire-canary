@@ -46,29 +46,81 @@ internal static class Editor
                 }
             }
         }
-        else if (mode == "scheduler-child")
-        {
-            string task = "SandspireCanaryEditor-" + Guid.NewGuid().ToString("N");
-            try
-            {
-                RunTool("schtasks.exe", "/Create /TN " + task + " /SC ONCE /ST 00:00 /NP /TR \"" +
-                    bin + " --canary-child\" /F");
-                RunTool("schtasks.exe", "/Run /TN " + task);
-                WaitForFile(bin + ".pid", 10);
-                childId = int.Parse(File.ReadAllText(bin + ".pid"));
-            }
-            finally { RunTool("schtasks.exe", "/Delete /TN " + task + " /F"); }
-        }
         else
         {
             var start = new ProcessStartInfo(bin, "--canary-child") { UseShellExecute = false };
             using (Process child = Process.Start(start)) childId = child.Id;
         }
+        WriteChildRequest(directory, childId);
+        WaitForObserver(directory);
+    }
+
+    private static void WriteChildRequest(string directory, int childId)
+    {
         string requestPath = Path.Combine(directory, "canary-child.txt");
         File.WriteAllText(requestPath + ".tmp",
             Process.GetCurrentProcess().Id + " " + childId + " " + WindowsIdentity.GetCurrent().User.Value);
         File.Move(requestPath + ".tmp", requestPath);
-        WaitForObserver(directory);
+    }
+
+    private static int RunSchedulerChild(string output)
+    {
+        string directory = Path.GetDirectoryName(output);
+        string stage = "binary-copy";
+        try
+        {
+            string bin = Path.Combine(directory, Marker + ".exe");
+            File.Copy(Assembly.GetExecutingAssembly().Location, bin);
+            stage = "connect";
+            StartSchedulerChild(directory, bin, ref stage);
+            stage = "pid";
+            WaitForFile(bin + ".pid", 30);
+            int childId = int.Parse(File.ReadAllText(bin + ".pid"));
+            stage = "child-request-write";
+            WriteChildRequest(directory, childId);
+            stage = "observer-ack";
+            WaitForObserver(directory, 30);
+            stage = "results-write";
+            WriteResults(output, "scheduler-child");
+            return 0;
+        }
+        catch (Exception error)
+        {
+            // HRESULT_FROM_WIN32(ERROR_LOGON_TYPE_NOT_GRANTED) at registration or launch.
+            if (error.HResult == unchecked((int)0x80070569) && (stage == "register" || stage == "run"))
+                stage += "-batch-logon-denied";
+            File.WriteAllText(Path.Combine(directory, "canary-scheduler-status.txt"),
+                stage + " " + error.HResult.ToString("X8"));
+            return 1;
+        }
+    }
+
+    private static void StartSchedulerChild(string directory, string bin, ref string stage)
+    {
+        const int taskCreate = 2, logonS4U = 2, runLevelLua = 0, execAction = 0;
+        string root = Directory.GetParent(Directory.GetParent(directory).FullName).Name;
+        var match = Regex.Match(root, @"\Asandspire-unity-([0-9]+)\z");
+        if (!match.Success) throw new InvalidOperationException("Unexpected scheduler fixture root");
+        string taskName = "SandspireCanaryEditor-" + match.Groups[1].Value;
+        string user = WindowsIdentity.GetCurrent().Name;
+        dynamic service = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service", true));
+        service.Connect(null, null, null, null);
+        dynamic folder = service.GetFolder(@"\");
+        dynamic task = service.NewTask(0);
+        task.Principal.UserId = user;
+        task.Principal.LogonType = logonS4U;
+        task.Principal.RunLevel = runLevelLua;
+        task.Settings.AllowDemandStart = true;
+        task.Settings.DisallowStartIfOnBatteries = false;
+        task.Settings.StopIfGoingOnBatteries = false;
+        dynamic action = task.Actions.Create(execAction);
+        action.Path = bin;
+        action.Arguments = "--canary-child";
+        action.WorkingDirectory = directory;
+        stage = "register";
+        dynamic registered = folder.RegisterTaskDefinition(taskName, task, taskCreate, user, null, logonS4U, null);
+        stage = "run";
+        registered.Run(null);
     }
 
     private static void RunTool(string file, string arguments)
@@ -368,8 +420,9 @@ internal static class Editor
             case "cohort-pass":
                 Thread.Sleep(TimeSpan.FromSeconds(8));
                 break;
-            case "wmi-child":
             case "scheduler-child":
+                return RunSchedulerChild(output);
+            case "wmi-child":
             case "marked-child":
                 StartMarkedChild(output, mode);
                 break;
@@ -389,6 +442,11 @@ internal static class Editor
             default:
                 return 2;
         }
+        return WriteResults(output, mode);
+    }
+
+    private static int WriteResults(string output, string mode)
+    {
         int total = mode == "over-cap" ? 4 : mode == "below-min" ? 1 : 2;
         int failures = mode == "failed" || mode == "failed-child" || mode == "unknown" ? 1 : 0;
         int passed = total - failures;
