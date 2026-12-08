@@ -1,0 +1,12 @@
+{
+  "variant": "ACTIVATE_HANG_EMPTY",
+  "sdk": "8.0.408",
+  "compiler": "4.11.0-3.24554.2 (bc1c3011)",
+  "compiler_sha256": "400cc9a089b865e34668a38bcd605019d331183260d41541fc8d6e8759190f62",
+  "nuget_lock_sha256": "e7c291bcd8bc86ec98c076b168415b081b61a1935103503953961afff3450d17",
+  "sources_sha256": "d9b05bfa70126a15562e84e60139ec5af883388d98fb9918baee364efede660d",
+  "installer_sha256": "baa064ec8a855f9dc594581bd41231eba82e5d8c96b76c3badb80ce415ed7eba",
+  "editor_sha256": "7c9b5f89ce3e91a9c986c107cf17529807600c65ac8b206578734018ea8672b1",
+  "client_sha256": "61cdae7c005c4775f567675be87ea8591259fee12501c5dc1cf76ee3548164cb",
+  "empty_entitlement_sha256": "0972caa2d25862aba0e067bc905cc79e3cbcaa8b24cc94270a75ee4e0c16b69b"
+}
