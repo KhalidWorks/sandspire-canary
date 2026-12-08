@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Net;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -34,6 +35,7 @@ public sealed class CommandFiles : IDisposable
         @"^(set_env|set_output|save_state|add_path|step_summary)_[a-f0-9-]{36}$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private const string Control = "FAKE-CANARY-MARKER-POSITIVE-36BC94";
+    private const string SummarySeed = "RkFLRS1DQU5BUlktTUFSS0VSLVNVTU1BUlktQ09OVFJPTC03ZjNhOWM=";
     private readonly Dictionary<string, Instance> instances = new Dictionary<string, Instance>();
     private readonly Dictionary<string, string> paths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     private readonly List<Dictionary<string, object>> trace = new List<Dictionary<string, object>>();
@@ -244,7 +246,91 @@ public sealed class CommandFiles : IDisposable
         return ((long)(uint)info.Write.dwHighDateTime << 32) | (uint)info.Write.dwLowDateTime;
     }
 
-    public Dictionary<string, object> Finish(string password)
+    private static readonly Encoding[] ScanEncodings =
+        { Encoding.UTF8, Encoding.Unicode, Encoding.BigEndianUnicode };
+    private static readonly TimeSpan ScanTimeout = TimeSpan.FromSeconds(2);
+    private static readonly Regex SummaryHex = new Regex(@"[a-fA-F0-9]{38,}", RegexOptions.None, ScanTimeout);
+    private static readonly Regex SummaryBase64 = new Regex(@"[A-Za-z0-9+/_-]{24,}={0,2}", RegexOptions.None, ScanTimeout);
+    private static readonly Regex SummaryWrappedBase64 = new Regex(
+        @"(?<![A-Za-z0-9+/_-])(?>(?:[A-Za-z0-9+/_-]{4,}[ \t]*\r?\n[ \t]*(?=[A-Za-z0-9+/_-]))+)[A-Za-z0-9+/_-]+={0,2}",
+        RegexOptions.None, ScanTimeout);
+    private static readonly Regex SummaryWhitespace = new Regex(@"\s+", RegexOptions.None, ScanTimeout);
+    private static readonly Regex SummaryJsonEscape = new Regex(@"\\u00([0-9a-fA-F]{2})", RegexOptions.None, ScanTimeout);
+
+    private static bool ContainsMarker(string value, string password)
+    {
+        return value.IndexOf("FAKE-CANARY-MARKER-", StringComparison.OrdinalIgnoreCase) >= 0 ||
+            value.IndexOf("FAKE-CANARY-UNEXPECTED-ENTITLEMENTS", StringComparison.OrdinalIgnoreCase) >= 0 ||
+            (!string.IsNullOrEmpty(password) && value.IndexOf(password, StringComparison.OrdinalIgnoreCase) >= 0);
+    }
+
+    private static bool ContainsEncodedText(byte[] bytes, string password)
+    {
+        foreach (Encoding encoding in ScanEncodings)
+            if (ContainsMarker(encoding.GetString(bytes), password)) return true;
+        return false;
+    }
+
+    private static bool ScanBase64(MatchCollection matches, string password)
+    {
+        foreach (Match match in matches)
+        {
+            string token = SummaryWhitespace.Replace(match.Value, "").TrimEnd('=').Replace('-', '+').Replace('_', '/');
+            // A marker can follow unrelated bytes within a token.
+            for (int offset = 0; offset < 4 && offset < token.Length; offset++)
+            {
+                int length = token.Length - offset;
+                if (length % 4 == 1) length--;
+                string aligned = token.Substring(offset, length);
+                aligned = aligned.PadRight(length + (4 - length % 4) % 4, '=');
+                if (ContainsEncodedText(Convert.FromBase64String(aligned), password)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static int HexDigit(char digit)
+    {
+        return digit <= '9' ? digit - '0' : (digit | 32) - 'a' + 10;
+    }
+
+    private static bool ScanSummaryForm(string value, string password)
+    {
+        if (ContainsMarker(value, password)) return true;
+        foreach (Match match in SummaryHex.Matches(value))
+        {
+            // A marker may begin on either nibble boundary.
+            for (int offset = 0; offset < 2; offset++)
+            {
+                string token = match.Value;
+                var bytes = new byte[(token.Length - offset) / 2];
+                for (int i = 0; i < bytes.Length; i++)
+                {
+                    int start = offset + i * 2;
+                    bytes[i] = (byte)((HexDigit(token[start]) << 4) | HexDigit(token[start + 1]));
+                }
+                if (ContainsEncodedText(bytes, password)) return true;
+            }
+        }
+        return ScanBase64(SummaryBase64.Matches(value), password) ||
+            ScanBase64(SummaryWrappedBase64.Matches(value), password);
+    }
+
+    private static bool ScanSummary(byte[] bytes, string password)
+    {
+        foreach (Encoding encoding in ScanEncodings)
+        {
+            string value = encoding.GetString(bytes);
+            if (ScanSummaryForm(value, password)) return true;
+            string decoded = WebUtility.HtmlDecode(WebUtility.UrlDecode(value.Replace("+", "%2B")));
+            decoded = SummaryJsonEscape.Replace(decoded, match =>
+                ((char)Convert.ToInt32(match.Groups[1].Value, 16)).ToString());
+            if (decoded != value && ScanSummaryForm(decoded, password)) return true;
+        }
+        return false;
+    }
+
+    public Dictionary<string, object> Finish(string password, bool summaryControl)
     {
         string sentinel = Path.Combine(watcher.Path, barrierName);
         File.WriteAllText(sentinel, "");
@@ -272,19 +358,24 @@ public sealed class CommandFiles : IDisposable
                 try
                 {
                     Snapshot(pair.Value, pair.Key, true);
-                    scanned++;
                     if (pair.Value.StepSummary)
                     {
+                        if (ScanSummary(pair.Value.Previous, password))
+                        {
+                            // Count the seed only after the regular detector finds it.
+                            if (summaryControl && Encoding.UTF8.GetString(pair.Value.Previous).Trim() == SummarySeed)
+                                summaryControls++;
+                            else
+                                detections++;
+                        }
                         summariesScanned++;
-                        string summary = Encoding.UTF8.GetString(pair.Value.Previous).Trim();
-                        if (summary == "CANARY-SUMMARY-CONTROL-7f3a9c") summaryControls++;
+                        scanned++;
+                        continue;
                     }
-                    foreach (Encoding encoding in new[] { Encoding.UTF8, Encoding.Unicode, Encoding.BigEndianUnicode })
+                    foreach (Encoding encoding in ScanEncodings)
                     {
                         string value = encoding.GetString(pair.Value.Previous);
-                        if (value.IndexOf("FAKE-CANARY-MARKER-", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                            value.IndexOf("FAKE-CANARY-UNEXPECTED-ENTITLEMENTS", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                            value.IndexOf(password, StringComparison.OrdinalIgnoreCase) >= 0)
+                        if (ContainsMarker(value, password))
                         {
                             if (control && value.StartsWith(Control + "-", StringComparison.Ordinal))
                                 controls.Add(value.Substring(Control.Length + 1));
@@ -293,14 +384,16 @@ public sealed class CommandFiles : IDisposable
                             break;
                         }
                     }
+                    scanned++;
                 }
+                catch (RegexMatchTimeoutException) { Event("final-scan-decode-timeout", pair.Key); }
                 catch (IOException) { Event("final-scan-unavailable", pair.Key); }
                 catch (UnauthorizedAccessException) { Event("final-scan-unreadable", pair.Key); }
             }
             return new Dictionary<string, object> {
                 { "expected_instances", instances.Count + missed }, { "observed_instances", instances.Count },
                 { "final_scans", scanned }, { "step_summary_instances", SummaryInstances() },
-                { "step_summary_final_scans", summariesScanned }, { "summary_controls_detected", summaryControls }, { "overwrites_or_truncations", overwrites },
+                { "step_summary_final_scans", summariesScanned }, { "summary_decoder_controls_detected", summaryControls }, { "overwrites_or_truncations", overwrites },
                 { "dropped_events", dropped }, { "unexpected_detections", detections },
                 { "short_lived_detected", controls.Contains("short") },
                 { "unlinked_final_detected", controls.Contains("unlink") },

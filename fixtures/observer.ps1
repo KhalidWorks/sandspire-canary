@@ -183,7 +183,7 @@ try {
         Record 'opaque-processes' @{ natural = $opaque.Count; injected = $injected; samples = $samples
             completed_utc = [DateTime]::UtcNow.ToString('o') }
     }
-    $result = $watcher.Finish($password)
+    $result = $watcher.Finish($password, (Test-Path -LiteralPath "$State/enable-summary-control"))
     $result['observer_survived_install'] = $postInstall
     $result['observer_identity_verified'] = $true
     $result['through_collection'] = Test-Path -LiteralPath "$State/collect"

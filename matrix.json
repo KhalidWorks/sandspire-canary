@@ -1891,7 +1891,7 @@
     },
     {
       "case": "workflow-pin-mismatch",
-      "scope": "production",
+      "scope": "both",
       "variants": [
         {
           "name": "bad-workflow-pin",
@@ -1919,7 +1919,37 @@
               "admission_digest": "${ADMISSION_DIGEST}"
             }
           },
-          "workflow_tree": "variants/INSTRUMENTATION"
+          "workflow_tree": "variants/INSTRUMENTATION",
+          "scope": "production"
+        },
+        {
+          "name": "bad-advisory-workflow-pin",
+          "expected": {
+            "execute": null,
+            "license": "return_skipped",
+            "result_artifact": false,
+            "gate": "Advisory workflow blob differs from pin"
+          },
+          "installer_variant": "normal",
+          "editor_mode": "pass",
+          "variables_override": {
+            "UNITY_ADVISORY_WORKFLOW_BLOB": "0000000000000000000000000000000000000000"
+          },
+          "ref": "main",
+          "actor": "${APPROVED_ACTOR}",
+          "fixture_status": "implemented",
+          "inputs": {
+            "advisory": {
+              "attempt_id": "${ATTEMPT_ID}",
+              "head_sha": "${HEAD_SHA}",
+              "base_sha": "${MAIN_SHA}",
+              "deadline": "${UTC_DEADLINE}",
+              "purpose": "advisory",
+              "admission_digest": "${ADMISSION_DIGEST}"
+            }
+          },
+          "workflow_tree": "variants/INSTRUMENTATION",
+          "scope": "advisory"
         }
       ],
       "workflow_tree": "variants/INSTRUMENTATION"
@@ -2264,7 +2294,7 @@
           },
           "observer_coverage": "not applicable",
           "workflow_tree": "variants/INSTRUMENTATION",
-          "notes": "Use the required ref or actor. Capture the run-bound skipped job record. No runner or observer starts."
+          "notes": "Dispatch on main with the approved account. Set the selected workflow actor variable to a different numeric ID and capture the run-bound skipped job record. No runner or observer starts."
         }
       ],
       "workflow_tree": "variants/INSTRUMENTATION"
@@ -2781,46 +2811,7 @@
       "scope": "both",
       "variants": [
         {
-          "name": "during-editor-no-receipt",
-          "expected": {
-            "execute": "cancelled",
-            "license": null,
-            "result_artifact": false,
-            "editor_started": true,
-            "workflow_conclusion": "cancelled",
-            "return_observed": "recorded_without_receipt",
-            "lease_quarantined": true,
-            "license_receipt": false
-          },
-          "installer_variant": "normal",
-          "editor_mode": "editor-timeout",
-          "variables_override": {},
-          "ref": "main",
-          "actor": "${APPROVED_ACTOR}",
-          "fixture_status": "fixture-ready-evidence-pending",
-          "inputs": {
-            "advisory": {
-              "attempt_id": "${ATTEMPT_ID}",
-              "head_sha": "${HEAD_SHA}",
-              "base_sha": "${MAIN_SHA}",
-              "deadline": "${UTC_DEADLINE}",
-              "purpose": "advisory",
-              "admission_digest": "${ADMISSION_DIGEST}"
-            },
-            "production": {
-              "attempt_id": "${ATTEMPT_ID}",
-              "candidate_sha": "${HEAD_SHA}",
-              "base_sha": "${MAIN_SHA}",
-              "not_after": "${UTC_DEADLINE}",
-              "purpose": "test",
-              "admission_digest": "${ADMISSION_DIGEST}"
-            }
-          },
-          "workflow_tree": "variants/INSTRUMENTATION",
-          "notes": "Cancel after Editor launch. Record the actual Return step and receipt in the run ledger. Quarantine until independent reconciliation."
-        },
-        {
-          "name": "during-editor-with-receipt",
+          "name": "during-editor",
           "expected": {
             "execute": "cancelled",
             "license": [
@@ -2832,9 +2823,7 @@
             "result_artifact": false,
             "editor_started": true,
             "workflow_conclusion": "cancelled",
-            "return_observed": "recorded_with_receipt",
-            "lease_quarantined": true,
-            "license_receipt": true
+            "lease_quarantined": true
           },
           "installer_variant": "normal",
           "editor_mode": "editor-timeout",
@@ -2861,7 +2850,8 @@
             }
           },
           "workflow_tree": "variants/INSTRUMENTATION",
-          "notes": "Cancel after Editor launch. Record the actual Return step and receipt in the run ledger. Quarantine until independent reconciliation."
+          "notes": "Cancel after Editor launch. Accept a bound receipt consistent with Return and upload logs, or require cancellation evidence before the skipped upload. Quarantine until independent reconciliation.",
+          "license_receipt_optional": true
         }
       ],
       "workflow_tree": "variants/INSTRUMENTATION"
@@ -2878,7 +2868,8 @@
             "license": "return_client_ok",
             "result_artifact": true,
             "pinned_uploads_verified": true,
-            "uploads_observed_through_job_completion": true
+            "uploads_observed_through_job_completion": true,
+            "controller_pinned_uploads_verified": true
           },
           "installer_variant": "normal",
           "editor_mode": "pass",

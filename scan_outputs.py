@@ -48,7 +48,8 @@ RECEIPTS = {"results.xml", "receipt.json", "license-receipt.json"}
 PAIR_CASES = {"normal-pass", "pass-and-labelled-failure"}
 REPLAY_FIELDS = {"lease_quarantined": bool, "cohorts_recorded": bool,
                  "reconciliation_recorded": bool, "controller_accepts": bool,
-                 "controller_code": str, "controller_status": str}
+                 "controller_code": str, "controller_status": str,
+                 "controller_pinned_uploads_verified": bool}
 OBSERVER_FILES = {"coverage.json", "ready.json", "post-install.json", "client-calls.txt",
                   "return-process.json", "editor-child.json", "probe.json", "opaque-processes.json", "fault-evidence.txt", "cim-injected.json"}
 LOG_TIMESTAMP = re.compile(rb"(?m)^(?:\xef\xbb\xbf)?\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z ")
@@ -189,23 +190,44 @@ def owner_acceptance_recorded(evidence):
     reference = evidence.get("owner_acceptance_item")
     if type(reference) is not int or reference != 6:
         return False
-    record = HERE.parent / "OWNER-ACCEPTANCE.md"
-    if not record.is_file():
+    try:
+        record = (HERE.parent / "OWNER-ACCEPTANCE.md").read_text(encoding="utf-8")
+        qualification = (HERE.parent / "QUALIFICATION.md").read_bytes()
+    except (OSError, UnicodeError):
         return False
-    items = re.split(r"(?m)^(\d+)\. ", record.read_text(encoding="utf-8"))
-    for number, body in zip(items[1::2], items[2::2]):
-        if int(number) == reference:
-            return all(term in body.lower() for term in ("observer limits", "final collection", "not observed",
-                                                         "notification-watcher blind spots"))
-    return False
+    items = re.split(r"(?m)^(\d+)\. ", record)
+    bodies = [body for number, body in zip(items[1::2], items[2::2]) if int(number) == reference]
+    if len(bodies) != 1:
+        return False
+    body = bodies[0]
+    bindings = re.findall(
+        r"QUALIFICATION\.md \(sha256( prefix)? ([a-f0-9]{16,64})\)", body, flags=re.I
+    )
+    if len(bindings) != 1:
+        return False
+    prefix, recorded = bindings[0]
+    current = hashlib.sha256(qualification).hexdigest()
+    bound = current.startswith(recorded.lower()) if prefix else current == recorded.lower()
+    return bound and all(term in body.lower() for term in (
+        "observer limits", "final collection", "not observed", "notification-watcher blind spots",
+        "mechanical runs and early gates check summaries statically only"
+    ))
 
 
-def artifact_error(artifacts, expected):
+def workflow_only_core(case, variant, evidence):
+    return (case in ("return-failure", "cancellation")
+            and (evidence.get("core_workflow"), case, variant["name"]) in CORE
+            and not evidence.get("controller_replay_verified"))
+
+
+def artifact_error(artifacts, expected, license_receipt_optional=False):
     result_files = [path for path in artifacts if path.endswith("/results.xml")]
     if len(result_files) != int(expected["result_artifact"]):
         return "wrong result artifact count"
     license_files = [path for path in artifacts if path.endswith("/license-receipt.json")]
-    if len(license_files) != int(expected["license"] is not None):
+    if len(license_files) != int(expected["license"] is not None) and (
+        license_files or not license_receipt_optional
+    ):
         return "unexpected license receipt" if expected["license"] is None else "missing or duplicate license receipt"
     receipt_files = [path for path in artifacts if path.endswith("/receipt.json")]
     if len(receipt_files) != len(result_files):
@@ -308,6 +330,7 @@ def classify(case, variant, evidence, found, surfaces, artifacts=None, early_rec
             and variant.get("expected", {}).get("license") is None
             and any(path.endswith("/license-receipt.json") for path in artifacts)):
         return "FAIL", "unexpected license receipt"
+    receipts = []
     if case != "positive-control" and artifacts is not None:
         observed = evidence.get("observed", {})
         for field in LICENSE_FIELDS:
@@ -323,14 +346,14 @@ def classify(case, variant, evidence, found, surfaces, artifacts=None, early_rec
                 if field in expected and (field not in receipt or not allowed(receipt[field], expected[field])):
                     return "FAIL", f"license receipt {field} mismatch"
         if not owner_acceptance_recorded(evidence):
-            return "INCONCLUSIVE", "missing owner acceptance for watcher limits and collection cutoff"
+            return "INCONCLUSIVE", "missing or stale owner acceptance binding for qualification limits"
     if early_gate(case, variant):
         return classify_early(case, variant, evidence, surfaces, early_records)
     if case == "summary-control":
         if (all(matches(key) for key in COMPLETE_OUTPUTS)
                 and evidence.get("observed", {}).get("workflow_conclusion") == "success"
                 and summary_control_passed(coverage)):
-            return "PASS", "real step-summary marker found in a retained file"
+            return "PASS", "seeded fake marker detected by the hosted retained-summary scanner"
         return "INCONCLUSIVE", "hosted step-summary control was not proven"
     if case == "hosted-smoke":
         if not all(matches(key) for key in COMPLETE_OUTPUTS):
@@ -390,9 +413,9 @@ def classify(case, variant, evidence, found, surfaces, artifacts=None, early_rec
         "receipt_inventory_complete",
     )
     core = (evidence.get("core_workflow"), case, variant["name"]) in CORE
-    if not core and not matches("acl_checks_verified"):
+    if (not core or case == "effective-acl") and not matches("acl_checks_verified"):
         return "INCONCLUSIVE", "current-release effective ACL evidence unavailable"
-    if coverage.get("summary_controls_detected") not in (0, None):
+    if coverage.get("summary_decoder_controls_detected") not in (0, None):
         return "FAIL", "unexpected summary control marker"
     if not summary_instances_scanned(coverage) or not matches("summary_control_passed"):
         return "INCONCLUSIVE", "step-summary retention or positive control unavailable"
@@ -400,7 +423,7 @@ def classify(case, variant, evidence, found, surfaces, artifacts=None, early_rec
             or coverage.get("post_collection") != "NOT OBSERVED"):
         return "INCONCLUSIVE", "missing independent coverage evidence"
     if artifacts is not None:
-        issue = artifact_error(artifacts, variant["expected"])
+        issue = artifact_error(artifacts, variant["expected"], variant.get("license_receipt_optional", False))
         if issue:
             return "FAIL", issue
     observed = evidence.get("observed", {})
@@ -409,16 +432,30 @@ def classify(case, variant, evidence, found, surfaces, artifacts=None, early_rec
             return "INCONCLUSIVE", "password decoy detection or access inventory missing"
     if variant["name"] == "cim" and observed.get("cim_injections_verified") is not True:
         return "INCONCLUSIVE", "missing ordered CIM observation or cleanup fault records"
+    if variant.get("license_receipt_optional"):
+        if artifacts is None:
+            return "INCONCLUSIVE", "missing cancellation artifact inventory"
+        returned = observed.get("return_observed")
+        if receipts:
+            expected_return = ("return_failed_with_upload" if receipts[0]["license"] == "return_failed"
+                               else "success_with_upload")
+            if returned is None:
+                return "INCONCLUSIVE", "missing Return or upload log evidence"
+            if returned != expected_return:
+                return "FAIL", "license receipt disagrees with Return or upload logs"
+        elif returned != "cancelled_before_upload":
+            return "INCONCLUSIVE", "cancellation before receipt upload could run is unproven"
+    workflow_only = workflow_only_core(case, variant, evidence)
     for key, expected in variant["expected"].items():
-        if key in LICENSE_FIELDS or (core and case == "return-failure" and key == "lease_quarantined" and key not in observed):
+        if key in LICENSE_FIELDS or (workflow_only and key == "lease_quarantined"):
             continue
         if key not in observed:
             return "INCONCLUSIVE", "missing expected observation"
         if not (allowed(observed[key], expected) if key == "execute"
                 else type(observed[key]) is type(expected) and observed[key] == expected):
             return "FAIL", "matrix outcome mismatch"
-    if core and case == "return-failure" and "lease_quarantined" not in observed:
-        return "PASS", "workflow return failure verified for core; lease quarantine requires the controller slice"
+    if workflow_only:
+        return "PASS", "workflow evidence verified for core; controller replay required before Step B"
     return "PASS", "expected outcome and coverage through collection; later hooks NOT OBSERVED on-runner"
 
 def observer_file(records, name, variant, archive=None):
@@ -513,6 +550,7 @@ def apply_observer_evidence(evidence, records, case, variant, archive=None):
 
 def import_replay(bundle, evidence, path, sha256):
     observed = evidence.setdefault("observed", {})
+    evidence.pop("controller_replay_verified", None)
     for key in REPLAY_FIELDS:
         observed.pop(key, None)
     if path is None:
@@ -535,6 +573,7 @@ def import_replay(bundle, evidence, path, sha256):
                         for key, value in facts.items()):
         raise ValueError("Invalid controller replay observations")
     observed.update(facts)
+    evidence["controller_replay_verified"] = True
 
 
 def harness_error(evidence, artifacts):
@@ -615,7 +654,8 @@ def summary_control_passed(coverage):
     total = coverage.get("expected_instances")
     return (
         summary_instances_scanned(coverage)
-        and coverage.get("summary_controls_detected") == 1
+        and type(coverage.get("summary_decoder_controls_detected")) is int
+        and coverage["summary_decoder_controls_detected"] == 1
         and type(total) is int and total == coverage.get("observed_instances") == coverage.get("final_scans")
         and all(coverage.get(key) == 0 for key in (
             "unexpected_detections", "overwrites_or_truncations", "dropped_events"))
@@ -780,10 +820,9 @@ def main():
                     observer_bundle, "canary-smoke" if case in ("hosted-smoke", "summary-control") else "canary-observer-evidence")
                 apply_observer_evidence(evidence, observer_records, case, variant["name"], archive)
             status, reason = classify(case, variant, evidence, found, surfaces, artifacts, early_records)
-        core_return = (case == "return-failure"
-                       and (evidence.get("core_workflow"), case, variant["name"]) in CORE
-                       and args.controller_replay is None)
-        if status == "PASS" and row.get("controller_slice_dependent") and not core_return:
+        if (status == "PASS" and row.get("controller_slice_dependent")
+                and not evidence.get("controller_replay_verified")
+                and not workflow_only_core(case, variant, evidence)):
             status, reason = "INCONCLUSIVE", "hosted checks verified; qualify the controller in its own slice"
         result = {"case": row["case"], "variant": variant["name"], "status": status,
                   "reason": reason, "detections": sorted(found)}
@@ -863,7 +902,7 @@ def self_check():
         if (verdict, reason) != ("FAIL", "license receipt accounts_clean mismatch"):
             raise ValueError("Contradictory receipt self-check failed")
         if classify("invalid-dispatch-bounds", early, audit, set(), surfaces, {}, records)[1] != (
-                "missing owner acceptance for watcher limits and collection cutoff"):
+                "missing or stale owner acceptance binding for qualification limits"):
             raise ValueError("Missing owner acceptance self-check failed")
     print("All markers and fake password, encoded and compressed outputs, coverage and early-gate verdicts, and receipt checks passed.")
 

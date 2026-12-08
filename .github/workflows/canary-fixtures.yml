@@ -25,7 +25,7 @@ jobs:
         shell: pwsh
         run: |
           $env:CANARY_PASSWORD = ('FAKE','CANARY','MARKER','PASSWORD','' -join '-') + [guid]::NewGuid().ToString('N')
-          ./fixtures/start-observer.ps1
+          ./fixtures/start-observer.ps1 -SummaryControl
           $installer = Resolve-Path './fixtures/build/normal/fixture-assets/Windows64EditorInstaller/UnitySetup64-6000.6.10f1.exe'
           $process = Start-Process $installer -ArgumentList "/S /D=$env:ProgramFiles\SandspireUnity" -Wait -PassThru
           if ($process.ExitCode) { throw 'Smoke installer failed' }
@@ -38,7 +38,7 @@ jobs:
       - name: Write isolated step summary control
         shell: pwsh
         run: |
-          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value 'CANARY-SUMMARY-CONTROL-7f3a9c'
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value 'RkFLRS1DQU5BUlktTUFSS0VSLVNVTU1BUlktQ09OVFJPTC03ZjNhOWM='
       - name: Collect hosted observer evidence
         if: always()
         shell: pwsh
