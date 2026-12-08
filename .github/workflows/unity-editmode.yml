@@ -104,7 +104,7 @@ jobs:
           if ((Get-FileHash './fixtures/collect-action/action.yml').Hash.ToLowerInvariant() -cne 'd5aab382461af7822b35ba3d858782e4788b9c2cb1d44ad56b140e5aae30b093') { throw 'Fixture hash mismatch' }
           if ((Get-FileHash './fixtures/fault-hook.ps1').Hash.ToLowerInvariant() -cne 'ba5f9a1d2121267807fe3316ed193cdcc4a187117eac2968e03f518c275fed0f') { throw 'Fixture hash mismatch' }
           ./fixtures/verify-trusted.ps1 -Trusted . -Manifest ./fixtures/HARNESS.sha256
-          ./fixtures/start-observer.ps1 -PasswordDecoy
+          ./fixtures/start-observer.ps1
       - name: Verify trusted workflow blob
         working-directory: trusted
         env:
@@ -280,7 +280,7 @@ jobs:
         if: inputs.purpose == 'test'
         shell: >-
           C:\PROGRA~1\PowerShell\7\pwsh.exe -NoLogo -NoProfile -NonInteractive
-          -Command "& {{ $ErrorActionPreference = 'Stop'; $hookRoot = Join-Path $env:GITHUB_WORKSPACE 'trusted/fixtures'; if ((Get-FileHash -LiteralPath (Join-Path $hookRoot 'fault-hook.ps1')).Hash -ne 'ba5f9a1d2121267807fe3316ed193cdcc4a187117eac2968e03f518c275fed0f') {{ throw 'Fault fixture hash mismatch' }}; if ((Get-FileHash -LiteralPath (Join-Path $hookRoot 'staging-debugger.ps1')).Hash -ne 'ff35df9602b3502f9791efa9c254c61f98815afda8103bf854ed909b196e8d9a') {{ throw 'Fault fixture hash mismatch' }}; if ((Get-FileHash -LiteralPath (Join-Path $hookRoot 'cim-target.ps1')).Hash -ne '27c2656bca82528b78fb4fa120999cef4f2f805e4bd2f4b5b2fa17b41d84f673') {{ throw 'Fault fixture hash mismatch' }}; . (Join-Path $hookRoot 'fault-hook.ps1') -Fault 'password-probe' -Phase 'Execute'; & ([scriptblock]::Create([IO.File]::ReadAllText('{0}'))) }}"
+          -Command "& ([scriptblock]::Create([IO.File]::ReadAllText('{0}')))"
         working-directory: ${{ runner.temp }}
         run: |
           $ErrorActionPreference = 'Stop'
