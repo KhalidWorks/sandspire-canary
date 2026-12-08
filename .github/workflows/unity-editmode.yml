@@ -88,6 +88,23 @@ jobs:
             /Packages/manifest.json
             /Packages/packages-lock.json
             /ProjectSettings/ProjectVersion.txt
+      - name: Verify trusted checkout and start canary observer
+        working-directory: trusted
+        env:
+          CANARY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          git sparse-checkout add /fixtures/
+          if ($LASTEXITCODE) { throw 'Cannot populate trusted canary tooling' }
+          if ((Get-FileHash ./fixtures/HARNESS.sha256).Hash.ToLowerInvariant() -cne '30ee59abfade1871da38969e2246f15bd16600f1116fbf005168d06b4ca59768') { throw 'Manifest hash mismatch' }
+          if ((Get-FileHash './fixtures/verify-trusted.ps1').Hash.ToLowerInvariant() -cne '2ac2792316fab276bfb1cac0dd4b2956bb7d419f3a5e39164aac0e5190f30af6') { throw 'Fixture hash mismatch' }
+          if ((Get-FileHash './fixtures/start-observer.ps1').Hash.ToLowerInvariant() -cne 'c42105a4768b5497953cdf4959a742d15156d5fe936206b2b7308c6e02d8f415') { throw 'Fixture hash mismatch' }
+          if ((Get-FileHash './fixtures/observer.ps1').Hash.ToLowerInvariant() -cne '37e460dd1820d3af9f5438931a8f60659c4955458d89cc31fc443ebacc07c96c') { throw 'Fixture hash mismatch' }
+          if ((Get-FileHash './fixtures/CommandFiles.cs').Hash.ToLowerInvariant() -cne 'd924497277703e9f4b7bdaf79531332b11ec27de1991c4fb89bf413c36432583') { throw 'Fixture hash mismatch' }
+          if ((Get-FileHash './fixtures/collect-observer.ps1').Hash.ToLowerInvariant() -cne 'e1e7e2ca056f5bd0eda754db876ab101315d4500acf1fb8b0e8b9cc96baf353b') { throw 'Fixture hash mismatch' }
+          if ((Get-FileHash './fixtures/collect-action/action.yml').Hash.ToLowerInvariant() -cne '8114cbb60161641fa8d4523fed69ee5429c76b9ccf40a421294d238208439a14') { throw 'Fixture hash mismatch' }
+          if ((Get-FileHash './fixtures/fault-hook.ps1').Hash.ToLowerInvariant() -cne 'ba5f9a1d2121267807fe3316ed193cdcc4a187117eac2968e03f518c275fed0f') { throw 'Fixture hash mismatch' }
+          ./fixtures/verify-trusted.ps1 -Trusted . -Manifest ./fixtures/HARNESS.sha256
+          ./fixtures/start-observer.ps1
       - name: Verify trusted workflow blob
         working-directory: trusted
         env:
@@ -170,7 +187,7 @@ jobs:
           }
           $install = Join-Path $env:ProgramFiles 'SandspireUnity'
           $installer = Join-Path $env:RUNNER_TEMP 'UnitySetup64.exe'
-          $download = 'https://raw.githubusercontent.com/KhalidWorks/sandspire-canary/1111111111111111111111111111111111111111/fixture-assets'
+          $download = 'https://raw.githubusercontent.com/KhalidWorks/sandspire-canary/48f5d6818cc031cbf516989b237e2685f98d0ffa/fixture-assets'
           $url = "$download/Windows64EditorInstaller/UnitySetup64-6000.6.10f1.exe"
           if (Test-Path -LiteralPath $install) { throw 'Unity install path already exists' }
           Invoke-WebRequest $url -OutFile $installer -MaximumRedirection 0
@@ -327,3 +344,17 @@ jobs:
             ${{ runner.temp }}/unity-${{ inputs.attempt_id }}/receipt.json
           if-no-files-found: error
           retention-days: 7
+      - name: Check for trusted observer collection
+        id: canary-collection
+        if: always()
+        shell: pwsh
+        run: |
+          if (!(Test-Path -LiteralPath ./trusted/fixtures/collect-action/action.yml -PathType Leaf) -or
+              !(Test-Path -LiteralPath "$env:ProgramData/SandspireCanaryObserver-$env:GITHUB_RUN_ID/ready.json" -PathType Leaf)) {
+            Write-Output 'CANARY_COLLECTION_SKIPPED_UNAVAILABLE'
+          } else {
+            Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value 'available=true'
+          }
+      - name: Collect trusted canary observer evidence
+        if: always() && steps.canary-collection.outputs.available == 'true'
+        uses: ./trusted/fixtures/collect-action
